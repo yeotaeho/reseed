@@ -18,5 +18,8 @@ python-dotenv>=1.0.0
 # 스케줄러 (10분 간격 자동 저장)
 APScheduler>=3.10.0
 
+# HTTP 클라이언트 (한국전력거래소 API 호출용)
+requests>=2.31.0
+
 # CORS 지원 (FastAPI 내장)
 

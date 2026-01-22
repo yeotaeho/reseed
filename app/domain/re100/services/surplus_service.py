@@ -18,26 +18,30 @@ class SurplusService:
             from ..repository.re100_repository import RE100Repository
             from ..services.wind_calculator import WindCalculator
             from ..services.solar_calculator import SolarCalculator
+            from ..services.kepco_api_service import KepcoAPIService
             from ..enums.region_code import RegionCode
         except ImportError:
             from repository.power_capacity_repository import PowerCapacityRepository
             from repository.re100_repository import RE100Repository
             from services.wind_calculator import WindCalculator
             from services.solar_calculator import SolarCalculator
+            from services.kepco_api_service import KepcoAPIService
             from enums.region_code import RegionCode
         
         self.capacity_repo = PowerCapacityRepository(db)
         self.re100_repo = RE100Repository(db)
         self.wind_calc = WindCalculator()
         self.solar_calc = SolarCalculator()
+        self.kepco_api = KepcoAPIService()
         self.region_code_enum = RegionCode
     
     def calculate_wind_surplus(
         self,
         region: str,
         wind_speed: float,
-        current_demand: float,
-        save_to_db: bool = True
+        current_demand: Optional[float] = None,
+        save_to_db: bool = True,
+        use_realtime_demand: bool = True
     ) -> Dict:
         """
         풍력 발전 잉여 전력 계산 및 저장
@@ -45,8 +49,9 @@ class SurplusService:
         Args:
             region: 지역명 (예: '강원도 태백시')
             wind_speed: 풍속 (m/s)
-            current_demand: 현재 지역 전력 수요 (MW)
+            current_demand: 현재 지역 전력 수요 (MW). None이면 실시간 조회
             save_to_db: DB에 저장할지 여부
+            use_realtime_demand: 실시간 전력 수요 사용 여부 (기본값: True)
         
         Returns:
             계산 결과 딕셔너리
@@ -60,7 +65,31 @@ class SurplusService:
                 "region": region
             }
         
-        # 2. 예상 발전량 계산
+        # 2. 전력 수요 조회 (실시간 또는 파라미터 사용)
+        if current_demand is None or use_realtime_demand:
+            try:
+                regional_demand = self.kepco_api.get_regional_demand(region)
+                if current_demand is None:
+                    current_demand = regional_demand
+                else:
+                    # 파라미터와 실시간 데이터 모두 있는 경우, 실시간 데이터 우선
+                    logger.info(
+                        f"실시간 전력 수요 사용: {regional_demand:.2f} MW "
+                        f"(파라미터 값: {current_demand:.2f} MW 무시)"
+                    )
+                    current_demand = regional_demand
+                demand_source = "realtime_api"
+            except Exception as e:
+                logger.warning(f"실시간 전력 수요 조회 실패: {str(e)}. 파라미터 값을 사용합니다.")
+                if current_demand is None:
+                    # 파라미터도 없으면 기본값 사용
+                    current_demand = self.kepco_api.DEFAULT_DEMAND_MW * 0.004  # 기본 지역 비율
+                    logger.warning(f"기본값 사용: {current_demand:.2f} MW")
+                demand_source = "parameter_or_default"
+        else:
+            demand_source = "parameter"
+        
+        # 3. 예상 발전량 계산
         generation_result = self.wind_calc.calculate_generation(
             installed_capacity,
             wind_speed
@@ -68,7 +97,7 @@ class SurplusService:
         
         expected_generation = generation_result['expected_generation_mw']
         
-        # 3. 잉여 전력 계산
+        # 4. 잉여 전력 계산
         surplus_mw = expected_generation - current_demand
         actual_surplus = max(0, surplus_mw)
         
@@ -115,6 +144,7 @@ class SurplusService:
             "efficiency": round(generation_result['efficiency'] * 100, 1),
             "expected_generation_mw": expected_generation,
             "current_demand_mw": round(current_demand, 2),
+            "demand_source": demand_source,  # "realtime_api", "parameter", "parameter_or_default"
             "surplus_mw": round(actual_surplus, 2),
             "surplus_duration_hours": duration_hours,
             "is_curtailment_risk": actual_surplus > 0,
@@ -127,9 +157,10 @@ class SurplusService:
         self,
         region: str,
         irradiance: float,
-        current_demand: float,
+        current_demand: Optional[float] = None,
         cloud_cover: float = 0.0,
-        save_to_db: bool = True
+        save_to_db: bool = True,
+        use_realtime_demand: bool = True
     ) -> Dict:
         """
         태양광 발전 잉여 전력 계산 및 저장
@@ -137,9 +168,10 @@ class SurplusService:
         Args:
             region: 지역명
             irradiance: 일사량 (W/m²)
-            current_demand: 현재 지역 전력 수요 (MW)
+            current_demand: 현재 지역 전력 수요 (MW). None이면 실시간 조회
             cloud_cover: 구름량 (0.0 ~ 1.0)
             save_to_db: DB에 저장할지 여부
+            use_realtime_demand: 실시간 전력 수요 사용 여부 (기본값: True)
         
         Returns:
             계산 결과 딕셔너리
@@ -153,7 +185,31 @@ class SurplusService:
                 "region": region
             }
         
-        # 2. 예상 발전량 계산
+        # 2. 전력 수요 조회 (실시간 또는 파라미터 사용)
+        if current_demand is None or use_realtime_demand:
+            try:
+                regional_demand = self.kepco_api.get_regional_demand(region)
+                if current_demand is None:
+                    current_demand = regional_demand
+                else:
+                    # 파라미터와 실시간 데이터 모두 있는 경우, 실시간 데이터 우선
+                    logger.info(
+                        f"실시간 전력 수요 사용: {regional_demand:.2f} MW "
+                        f"(파라미터 값: {current_demand:.2f} MW 무시)"
+                    )
+                    current_demand = regional_demand
+                demand_source = "realtime_api"
+            except Exception as e:
+                logger.warning(f"실시간 전력 수요 조회 실패: {str(e)}. 파라미터 값을 사용합니다.")
+                if current_demand is None:
+                    # 파라미터도 없으면 기본값 사용
+                    current_demand = self.kepco_api.DEFAULT_DEMAND_MW * 0.004  # 기본 지역 비율
+                    logger.warning(f"기본값 사용: {current_demand:.2f} MW")
+                demand_source = "parameter_or_default"
+        else:
+            demand_source = "parameter"
+        
+        # 3. 예상 발전량 계산
         current_hour = datetime.now().hour
         generation_result = self.solar_calc.calculate_generation(
             installed_capacity,
@@ -164,7 +220,7 @@ class SurplusService:
         
         expected_generation = generation_result['expected_generation_mw']
         
-        # 3. 잉여 전력 계산
+        # 4. 잉여 전력 계산
         surplus_mw = expected_generation - current_demand
         actual_surplus = max(0, surplus_mw)
         
@@ -215,6 +271,7 @@ class SurplusService:
             "efficiency": round(generation_result['efficiency'] * 100, 1),
             "expected_generation_mw": expected_generation,
             "current_demand_mw": round(current_demand, 2),
+            "demand_source": demand_source,  # "realtime_api", "parameter", "parameter_or_default"
             "surplus_mw": round(actual_surplus, 2),
             "surplus_duration_hours": round(duration_hours, 2),
             "is_curtailment_risk": actual_surplus > 0,
