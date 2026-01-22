@@ -45,11 +45,12 @@ interface BiocharState {
   setInputAmount: (amount: number) => void;
   setTemperature: (temp: number) => void;
   calculateProduction: () => void;
-  calculateForecast: () => void;
+  calculateForecast: (energyForecast?: Array<{ hour: number; excessPower?: number }>, userBiomassInput?: number, userConversionRate?: number) => void;
   calculateValueAndImpact: () => void;
   generateMRVData: () => void;
   generateOptimizationOutput: () => void;
   checkPriorityShift: (hydrogenStorageSaturated: boolean) => void;
+  updateValueAndImpact: (biocharOutput: number, co2Removed: number, economicValue: number, carbonCreditValue?: number, biocharSaleValue?: number, operatingCost?: number) => void;
   fetchBiocharData: () => Promise<void>;
 }
 
@@ -101,18 +102,26 @@ export const useBiocharStore = create<BiocharState>((set, get) => ({
     set({ currentProduction: production });
   },
 
-  calculateForecast: () => {
+  calculateForecast: (energyForecast?: Array<{ hour: number; excessPower?: number }>, userBiomassInput?: number, userConversionRate?: number) => {
     const { systemStatus } = get();
     
-    // 재생에너지 탭의 잉여전력 예측 데이터 사용
-    // 바이오매스 시간당 가용량 (일일 용량 / 24)
-    const biomassPerHour = systemStatus.biomassInputCapacity / 24;
+    // 재생에너지 탭의 잉여전력 예측 데이터 사용 (전달된 값이 있으면 사용, 없으면 mock 데이터 사용)
+    const forecastData = energyForecast || mockEnergyForecast;
+    
+    // 사용자 입력값을 사용하거나 기본값 사용
+    // 바이오매스 투입량: 사용자 설정값 또는 설비 최대 용량 중 최소값 사용
+    const userInput = userBiomassInput || systemStatus.biomassInputCapacity;
+    const actualBiomassInput = Math.min(userInput, systemStatus.biomassInputCapacity);
+    const biomassPerHour = actualBiomassInput / 24;
+    
+    // 전환율: 사용자 입력값(공정 모델 출력값) 또는 기본 전환율 사용
+    const conversionRate = userConversionRate || systemStatus.conversionRate;
     
     const forecast = calculateBiocharProductionForecast(
-      mockEnergyForecast,
+      forecastData,
       biomassPerHour,
       systemStatus.powerAssistRequired,
-      systemStatus.conversionRate
+      conversionRate
     );
     
     set({ productionForecast: forecast });
@@ -197,6 +206,33 @@ export const useBiocharStore = create<BiocharState>((set, get) => ({
     set({ optimizationInput });
   },
 
+  updateValueAndImpact: (
+    biocharOutput: number, 
+    co2Removed: number, 
+    economicValue: number,
+    carbonCreditValue: number = 0,
+    biocharSaleValue: number = 0,
+    operatingCost: number = 0
+  ) => {
+    const { calculateCarbonRemovalImpact } = require('@/lib/mockData/biochar');
+    
+    // 탄소 제거 효과 계산
+    const carbonRemovalImpact = calculateCarbonRemovalImpact(biocharOutput);
+    
+    // 경제 가치 계산 (컴포넌트에서 계산한 값 사용)
+    const biocharValue = {
+      carbonCreditValue: Math.round(carbonCreditValue),
+      biocharSaleValue: Math.round(biocharSaleValue),
+      operationCost: Math.round(operatingCost),
+      netValue: Math.round(economicValue),
+    };
+
+    // 스토어 상태 업데이트
+    set({ carbonRemovalImpact, biocharValue });
+    get().generateMRVData();
+    get().generateOptimizationOutput();
+  },
+
   checkPriorityShift: (hydrogenStorageSaturated: boolean) => {
     const { carbonRemovalImpact, biocharValue } = get();
     
@@ -207,10 +243,10 @@ export const useBiocharStore = create<BiocharState>((set, get) => ({
     const economicValuePositive = biocharValue && biocharValue.netValue > 0;
     const biomassAvailable = get().systemStatus.biomassAvailable;
     
-    const shouldPrioritize = hydrogenStorageSaturated && 
+    const shouldPrioritize = !!(hydrogenStorageSaturated && 
                              carbonValueHigh && 
                              economicValuePositive && 
-                             biomassAvailable;
+                             biomassAvailable);
     
     set({ priorityShift: shouldPrioritize });
   },

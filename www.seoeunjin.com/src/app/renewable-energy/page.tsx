@@ -13,185 +13,20 @@ import { useRouter } from 'next/navigation';
 import { calculateWindGeneration, calculateSolarGeneration } from '@/lib/mockData/energy';
 import { mockFacilityLocations } from '@/lib/mockData/dashboard';
 import KakaoMap from '@/components/map/KakaoMap';
-import { Wind, Sun, Cloud, Droplets, Thermometer, TrendingUp, AlertCircle, AlertTriangle, Clock, ArrowRight, Brain, Settings, Zap, Info, Save, MapPin, RefreshCw, Lock, Unlock, Sparkles, Navigation } from 'lucide-react';
+import { Wind, Sun, Cloud, Droplets, Thermometer, TrendingUp, AlertCircle, AlertTriangle, Clock, ArrowRight, Brain, Settings, Zap, Info, Save, MapPin, RefreshCw, Lock, Unlock, Sparkles, Navigation, Leaf, Waves, Flame, Code } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, ReferenceLine, ReferenceArea } from 'recharts';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { re100Api } from '@/lib/api';
-import { toast } from 'sonner';
 
-// 전국 주요 지역 좌표 (기상청 격자 좌표) - 중복 제거 및 정렬
+// 6개 권역 (기상청 격자 좌표)
 const regionList = [
-  // 광역시 및 특별시
-  { name: '서울', nx: 60, ny: 127 },
-  { name: '부산', nx: 98, ny: 76 },
-  { name: '대구', nx: 89, ny: 90 },
-  { name: '인천', nx: 55, ny: 124 },
-  { name: '광주', nx: 58, ny: 74 },
-  { name: '대전', nx: 67, ny: 100 },
-  { name: '울산', nx: 102, ny: 84 },
-  { name: '세종', nx: 66, ny: 103 },
-  // 경기도 주요 도시
-  { name: '수원', nx: 60, ny: 121 },
-  { name: '성남', nx: 62, ny: 123 },
-  { name: '고양', nx: 57, ny: 128 },
-  { name: '용인', nx: 64, ny: 119 },
-  { name: '부천', nx: 56, ny: 125 },
-  { name: '안산', nx: 58, ny: 121 },
-  { name: '안양', nx: 59, ny: 123 },
-  { name: '평택', nx: 57, ny: 114 },
-  { name: '의정부', nx: 61, ny: 130 },
-  { name: '시흥', nx: 57, ny: 123 },
-  { name: '김포', nx: 55, ny: 128 },
-  { name: '광명', nx: 58, ny: 125 },
-  { name: '군포', nx: 59, ny: 122 },
-  { name: '하남', nx: 64, ny: 126 },
-  { name: '오산', nx: 62, ny: 118 },
-  { name: '이천', nx: 68, ny: 121 },
-  { name: '안성', nx: 65, ny: 115 },
-  { name: '구리', nx: 62, ny: 127 },
-  { name: '남양주', nx: 64, ny: 128 },
-  { name: '화성', nx: 57, ny: 119 },
-  { name: '양주', nx: 61, ny: 131 },
-  { name: '포천', nx: 64, ny: 134 },
-  { name: '의왕', nx: 60, ny: 122 },
-  { name: '과천', nx: 60, ny: 124 },
-  { name: '가평', nx: 69, ny: 133 },
-  { name: '양평', nx: 69, ny: 125 },
-  { name: '여주', nx: 71, ny: 121 },
-  { name: '연천', nx: 61, ny: 138 },
-  { name: '동두천', nx: 61, ny: 134 },
-  // 강원도 주요 도시
-  { name: '춘천', nx: 73, ny: 134 },
-  { name: '원주', nx: 76, ny: 122 },
-  { name: '강릉', nx: 92, ny: 131 },
-  { name: '동해', nx: 94, ny: 127 },
-  { name: '태백', nx: 95, ny: 119 },
-  { name: '속초', nx: 87, ny: 141 },
-  { name: '삼척', nx: 98, ny: 125 },
-  { name: '홍천', nx: 75, ny: 130 },
-  { name: '횡성', nx: 77, ny: 125 },
-  { name: '영월', nx: 86, ny: 119 },
-  { name: '평창', nx: 84, ny: 123 },
-  { name: '정선', nx: 89, ny: 123 },
-  { name: '철원', nx: 65, ny: 139 },
-  { name: '화천', nx: 72, ny: 139 },
-  { name: '양구', nx: 77, ny: 139 },
-  { name: '인제', nx: 80, ny: 138 },
-  { name: '고성(강원)', nx: 85, ny: 145 },
-  { name: '양양', nx: 88, ny: 138 },
-  // 충청도 주요 도시
-  { name: '천안', nx: 63, ny: 110 },
-  { name: '공주', nx: 63, ny: 102 },
-  { name: '보령', nx: 54, ny: 100 },
-  { name: '아산', nx: 60, ny: 110 },
-  { name: '서산', nx: 51, ny: 110 },
-  { name: '태안', nx: 48, ny: 109 },
-  { name: '금산', nx: 69, ny: 95 },
-  { name: '논산', nx: 62, ny: 97 },
-  { name: '계룡', nx: 65, ny: 99 },
-  { name: '당진', nx: 54, ny: 112 },
-  { name: '홍성', nx: 55, ny: 106 },
-  { name: '예산', nx: 58, ny: 107 },
-  { name: '부여', nx: 59, ny: 99 },
-  { name: '서천', nx: 55, ny: 94 },
-  { name: '청양', nx: 57, ny: 103 },
-  { name: '청주', nx: 69, ny: 106 },
-  { name: '충주', nx: 76, ny: 114 },
-  { name: '제천', nx: 81, ny: 118 },
-  { name: '보은', nx: 73, ny: 103 },
-  { name: '옥천', nx: 71, ny: 99 },
-  { name: '영동', nx: 74, ny: 97 },
-  { name: '증평', nx: 71, ny: 110 },
-  { name: '진천', nx: 68, ny: 111 },
-  { name: '괴산', nx: 74, ny: 111 },
-  { name: '음성', nx: 72, ny: 113 },
-  { name: '단양', nx: 84, ny: 115 },
-  // 전라도 주요 도시
-  { name: '전주', nx: 63, ny: 89 },
-  { name: '군산', nx: 56, ny: 92 },
-  { name: '익산', nx: 60, ny: 91 },
-  { name: '정읍', nx: 58, ny: 83 },
-  { name: '남원', nx: 68, ny: 80 },
-  { name: '김제', nx: 59, ny: 88 },
-  { name: '완주', nx: 63, ny: 89 },
-  { name: '진안', nx: 68, ny: 88 },
-  { name: '무주', nx: 72, ny: 93 },
-  { name: '장수', nx: 70, ny: 85 },
-  { name: '임실', nx: 66, ny: 84 },
-  { name: '순창', nx: 63, ny: 79 },
-  { name: '고창', nx: 56, ny: 80 },
-  { name: '부안', nx: 56, ny: 87 },
-  { name: '목포', nx: 50, ny: 67 },
-  { name: '여수', nx: 73, ny: 66 },
-  { name: '순천', nx: 70, ny: 70 },
-  { name: '나주', nx: 56, ny: 76 },
-  { name: '광양', nx: 73, ny: 73 },
-  { name: '담양', nx: 61, ny: 78 },
-  { name: '곡성', nx: 66, ny: 77 },
-  { name: '구례', nx: 69, ny: 75 },
-  { name: '고흥', nx: 66, ny: 62 },
-  { name: '보성', nx: 68, ny: 60 },
-  { name: '화순', nx: 61, ny: 72 },
-  { name: '장흥', nx: 59, ny: 64 },
-  { name: '강진', nx: 57, ny: 63 },
-  { name: '해남', nx: 54, ny: 61 },
-  { name: '영암', nx: 56, ny: 66 },
-  { name: '무안', nx: 52, ny: 71 },
-  { name: '함평', nx: 52, ny: 72 },
-  { name: '영광', nx: 52, ny: 77 },
-  { name: '장성', nx: 57, ny: 77 },
-  { name: '완도', nx: 57, ny: 56 },
-  { name: '진도', nx: 48, ny: 59 },
-  { name: '신안', nx: 50, ny: 66 },
-  // 경상도 주요 도시
-  { name: '포항', nx: 102, ny: 94 },
-  { name: '경주', nx: 100, ny: 91 },
-  { name: '김천', nx: 80, ny: 96 },
-  { name: '안동', nx: 91, ny: 106 },
-  { name: '구미', nx: 84, ny: 96 },
-  { name: '영주', nx: 89, ny: 111 },
-  { name: '영천', nx: 95, ny: 93 },
-  { name: '상주', nx: 81, ny: 102 },
-  { name: '문경', nx: 81, ny: 106 },
-  { name: '경산', nx: 91, ny: 97 },
-  { name: '군위', nx: 88, ny: 99 },
-  { name: '의성', nx: 90, ny: 101 },
-  { name: '청송', nx: 96, ny: 103 },
-  { name: '영양', nx: 97, ny: 108 },
-  { name: '영덕', nx: 102, ny: 103 },
-  { name: '청도', nx: 91, ny: 86 },
-  { name: '고령', nx: 83, ny: 87 },
-  { name: '성주', nx: 83, ny: 91 },
-  { name: '칠곡', nx: 85, ny: 93 },
-  { name: '예천', nx: 86, ny: 107 },
-  { name: '봉화', nx: 90, ny: 113 },
-  { name: '울진', nx: 102, ny: 115 },
-  { name: '울릉', nx: 127, ny: 127 },
-  { name: '창원', nx: 90, ny: 77 },
-  { name: '마산', nx: 89, ny: 76 },
-  { name: '진해', nx: 91, ny: 75 },
-  { name: '진주', nx: 81, ny: 75 },
-  { name: '통영', nx: 87, ny: 68 },
-  { name: '사천', nx: 80, ny: 71 },
-  { name: '김해', nx: 95, ny: 77 },
-  { name: '밀양', nx: 92, ny: 83 },
-  { name: '거제', nx: 90, ny: 69 },
-  { name: '양산', nx: 97, ny: 79 },
-  { name: '의령', nx: 83, ny: 78 },
-  { name: '함안', nx: 86, ny: 77 },
-  { name: '창녕', nx: 87, ny: 83 },
-  { name: '고성(경남)', nx: 85, ny: 77 },
-  { name: '남해', nx: 77, ny: 68 },
-  { name: '하동', nx: 74, ny: 73 },
-  { name: '산청', nx: 76, ny: 80 },
-  { name: '함양', nx: 74, ny: 83 },
-  { name: '거창', nx: 77, ny: 86 },
-  { name: '합천', nx: 81, ny: 84 },
-  // 제주도
-  { name: '제주', nx: 52, ny: 38 },
-  { name: '서귀포', nx: 52, ny: 33 },
+  { name: '수도권', nx: 60, ny: 127 },   // 서울, 경기, 인천
+  { name: '강원', nx: 73, ny: 134 },     // 춘천
+  { name: '충청', nx: 67, ny: 100 },    // 대전, 충북, 충남, 세종
+  { name: '호남', nx: 58, ny: 74 },     // 광주, 전북, 전남
+  { name: '경남', nx: 98, ny: 76 },     // 부산, 울산, 대구, 경남
+  { name: '제주', nx: 52, ny: 38 },     // 제주
 ];
 
 export default function RenewableEnergyPage() {
@@ -208,13 +43,15 @@ export default function RenewableEnergyPage() {
     updateOptimizationInput,
     recalculateGeneration,
     recalculateForecast,
+    startWeatherUpdateInterval,
+    stopWeatherUpdateInterval,
   } = useEnergyStore();
   const { syncFromTabs } = useOptimizationStore();
 
   // 사용자 입력값
   const [windCapacity, setWindCapacity] = useState(445); // MW (기본값)
   const [solarCapacity, setSolarCapacity] = useState(620); // MW (기본값)
-  const [gridLimit, setGridLimit] = useState(650); // MW (계통 제한 용량)
+  const [gridLimit, setGridLimit] = useState(300); // MW (계통 제한 용량) — 예상 발전량이 넘기 쉬운 기본값
   const [weatherScenario, setWeatherScenario] = useState<'sunny' | 'cloudy' | 'current'>('current');
 
   // 최적화 알고리즘 추천값
@@ -226,7 +63,7 @@ export default function RenewableEnergyPage() {
 
   // 지역 선택
   const [selectedRegion, setSelectedRegion] = useState<{ name: string; nx: number; ny: number }>({
-    name: '서울',
+    name: '수도권',
     nx: 60,
     ny: 127,
   });
@@ -257,127 +94,32 @@ export default function RenewableEnergyPage() {
     });
   }, [fetchEnergyData]);
 
-  // 지역 변경 시 기상 데이터 다시 가져오기
+  // 지역 변경 시 기상 데이터 다시 가져오기 및 타이머 업데이트
   useEffect(() => {
     if (weatherScenario === 'current') {
-      const fetchRealTimeWeather = async () => {
-        try {
-          const { fetchKMAWeatherData, isKMAAPIAvailable } = await import('@/lib/services/weatherApi');
-
-          if (isKMAAPIAvailable()) {
-            const apiWeather = await fetchKMAWeatherData(selectedRegion.nx, selectedRegion.ny);
-            if (apiWeather) {
-              updateWeather(apiWeather);
-              setLastUpdateTime(new Date());
-              return;
-            }
-          }
-        } catch (error) {
-          console.error('기상 데이터 가져오기 실패:', error);
-        }
-      };
-
-      fetchRealTimeWeather();
+      // 지역이 변경되면 타이머를 새로운 좌표로 재시작
+      startWeatherUpdateInterval(selectedRegion.nx, selectedRegion.ny);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRegion]);
 
-  // 실시간 기상 데이터 업데이트 (30초마다)
+  // 실시간 기상 데이터 업데이트 (30초마다) - 전역 타이머 사용 (탭 비활성화되어도 계속 실행)
   useEffect(() => {
     // 'current' 시나리오일 때만 실시간 업데이트 활성화
     if (weatherScenario !== 'current') {
+      stopWeatherUpdateInterval();
       return;
     }
 
-    // 실시간 기상 데이터 가져오기 함수 (API 또는 시뮬레이션)
-    const fetchRealTimeWeather = async () => {
-      try {
-        // 기상청 API에서 데이터 가져오기 시도
-        const { fetchKMAWeatherData, isKMAAPIAvailable } = await import('@/lib/services/weatherApi');
+    // 전역 타이머 시작 (탭이 비활성화되어 있어도 계속 실행)
+    startWeatherUpdateInterval(selectedRegion.nx, selectedRegion.ny);
 
-        if (isKMAAPIAvailable()) {
-          const apiWeather = await fetchKMAWeatherData();
-          if (apiWeather) {
-            // API 데이터가 있으면 사용
-            updateWeather(apiWeather);
-            return;
-          }
-        }
-
-        // API가 없거나 실패하면 시뮬레이션 데이터 사용
-        simulateRealTimeWeather();
-      } catch (error) {
-        console.error('기상 데이터 가져오기 실패:', error);
-        // 에러 시 시뮬레이션 데이터 사용
-        simulateRealTimeWeather();
-      }
+    // 컴포넌트 언마운트 시 타이머 정리 (다른 페이지로 이동할 때만)
+    return () => {
+      // 주의: 탭이 비활성화되어 있어도 타이머는 계속 실행되도록 함
+      // 다른 페이지로 완전히 이동할 때만 정리
     };
-
-    // 실시간 기상 데이터 시뮬레이션 함수 (API가 없을 때 사용)
-    const simulateRealTimeWeather = () => {
-      const now = new Date();
-      const hour = now.getHours();
-
-      // 시간대별 기본 패턴
-      let baseWindSpeed = 8;
-      let baseSolarIrradiance = 500;
-      let baseCloudCover = 30;
-
-      // 시간대별 패턴 (실제 기상 패턴 반영)
-      if (hour >= 6 && hour < 12) {
-        // 오전: 풍속 증가, 일사량 증가
-        baseWindSpeed = 10 + Math.sin((hour - 6) / 6 * Math.PI) * 3;
-        baseSolarIrradiance = 300 + (hour - 6) * 80;
-        baseCloudCover = 25;
-      } else if (hour >= 12 && hour < 18) {
-        // 오후: 최대 일사량, 풍속 안정
-        baseWindSpeed = 12 + Math.random() * 2;
-        baseSolarIrradiance = 800 + Math.random() * 150;
-        baseCloudCover = 20 + Math.random() * 15;
-      } else if (hour >= 18 && hour < 22) {
-        // 저녁: 일사량 감소, 풍속 유지
-        baseWindSpeed = 9 + Math.random() * 2;
-        baseSolarIrradiance = 400 - (hour - 18) * 50;
-        baseCloudCover = 30 + Math.random() * 20;
-      } else {
-        // 밤/새벽: 낮은 일사량, 풍속 변동
-        baseWindSpeed = 6 + Math.random() * 4;
-        baseSolarIrradiance = 0;
-        baseCloudCover = 40 + Math.random() * 20;
-      }
-
-      // 랜덤 변동성 추가 (실제 기상 데이터처럼)
-      const windVariation = (Math.random() - 0.5) * 2; // -1 ~ +1 m/s
-      const solarVariation = (Math.random() - 0.5) * 100; // -50 ~ +50 W/m²
-      const cloudVariation = (Math.random() - 0.5) * 10; // -5 ~ +5 %
-
-      // 기온 계산: 현재 시간대에 맞는 현실적인 기온
-      // 기본 기온 패턴 (한국 기준: 여름철 20-30도, 겨울철 0-10도)
-      const month = now.getMonth(); // 0-11
-      const isSummer = month >= 5 && month <= 8; // 6-9월
-      const baseTemp = isSummer
-        ? 22 + Math.sin((hour - 6) / 12 * Math.PI) * 6 // 여름: 16-28도
-        : 8 + Math.sin((hour - 6) / 12 * Math.PI) * 4;  // 겨울: 4-12도
-
-      const newWeather = {
-        windSpeed: Math.round((Math.max(0, Math.min(25, baseWindSpeed + windVariation))) * 10) / 10, // 소수점 1자리
-        solarIrradiance: Math.round(Math.max(0, Math.min(1000, baseSolarIrradiance + solarVariation))), // 정수
-        cloudCover: Math.round((Math.max(0, Math.min(100, baseCloudCover + cloudVariation))) * 10) / 10, // 소수점 1자리
-        precipitation: Math.random() < 0.1 ? Math.round((Math.random() * 5) * 10) / 10 : 0, // 소수점 1자리
-        temperature: Math.round((baseTemp + (Math.random() - 0.5) * 2) * 10) / 10, // 소수점 1자리
-      };
-
-      updateWeather(newWeather);
-    };
-
-    // 초기 실행
-    fetchRealTimeWeather();
-
-    // 30초마다 업데이트
-    const interval = setInterval(fetchRealTimeWeather, 30000);
-
-    return () => clearInterval(interval);
-  }, [weatherScenario, updateWeather]);
+  }, [weatherScenario, selectedRegion, startWeatherUpdateInterval, stopWeatherUpdateInterval]);
 
   // 기상 시나리오 적용 및 발전량 재계산
   useEffect(() => {
@@ -442,35 +184,14 @@ export default function RenewableEnergyPage() {
   const excessPeriods = adjustedForecast.filter((f) => f.excessPower > 0);
   const surplusDurationHours = excessPeriods.length;
 
-  // 데이터 변경 시 백엔드 스케줄러에 업데이트 (백엔드가 10분마다 자동 저장)
-  useEffect(() => {
-    const updateBackendScheduler = async () => {
-      try {
-        await re100Api.updateEnergyData({
-          region_name: selectedRegion.name,
-          surplus_power_mw: surplusPowerMW,
-          predicted_duration_hours: surplusDurationHours,
-        });
-        console.log('📊 백엔드 스케줄러 업데이트 완료 (백엔드가 10분마다 자동 저장)', {
-          region: selectedRegion.name,
-          surplus: surplusPowerMW,
-          duration: surplusDurationHours,
-        });
-      } catch (error: any) {
-        console.error('백엔드 스케줄러 업데이트 실패:', error);
-      }
-    };
-
-    // 데이터가 변경될 때마다 백엔드 스케줄러에 업데이트
-    updateBackendScheduler();
-  }, [selectedRegion.name, surplusPowerMW, surplusDurationHours]);
-
   // 신뢰도 계산 (간단한 휴리스틱)
   const confidence = surplusDurationHours > 4 ? 'high' : surplusDurationHours > 2 ? 'medium' : 'low';
   const confidenceLabel = confidence === 'high' ? '높음' : confidence === 'medium' ? '중간' : '낮음';
 
   // 계산 산정 근거 설명 표시 여부
   const [showCalculationDetails, setShowCalculationDetails] = useState(false);
+  // 출력값 표시 여부
+  const [showOutputData, setShowOutputData] = useState(false);
 
   // 잉여전력 발생 시간대 찾기
   const maxExcessTime = excessPeriods.length > 0
@@ -493,12 +214,31 @@ export default function RenewableEnergyPage() {
     }
   };
 
-  // 출력값 생성 (다음 탭으로 전달) - 단위 통일 (MW로 통일)
+  // 출력값 생성 (AI 최적화로 전달) - 핵심 데이터만 포함
   const outputData = {
-    surplus_power_mw: surplusPowerMW, // MW로 통일
-    surplus_power_kwh: surplusPowerKWh, // kWh (참고용)
+    option: 'renewable_energy' as const,
+    timestamp: new Date().toISOString(),
+    // 잉여전력 정보
+    surplus_power_mw: Math.round(surplusPowerMW * 10) / 10,
+    surplus_power_kwh: Math.round(surplusPowerKWh),
     surplus_duration_hours: surplusDurationHours,
     confidence: confidence,
+    confidence_score: confidence === 'high' ? 0.9 : confidence === 'medium' ? 0.7 : 0.5,
+    // 설비 용량 정보
+    wind_capacity: windCapacity,
+    solar_capacity: solarCapacity,
+    total_capacity: windCapacity + solarCapacity,
+    grid_limit: gridLimit,
+    // 현재 발전량
+    current_wind_generation: Math.round(calculatedWindGeneration * 10) / 10,
+    current_solar_generation: Math.round(calculatedSolarGeneration * 10) / 10,
+    current_total_generation: Math.round(expectedGeneration * 10) / 10,
+    // 적합도 정보
+    wind_suitability: suitability.wind,
+    solar_suitability: suitability.solar,
+    // 예측 정보
+    forecast_excess_power: surplusPowerMW,
+    max_excess_time: maxExcessTime || null,
   };
 
   // outputData가 변경될 때마다 energyStore에 업데이트
@@ -726,6 +466,116 @@ export default function RenewableEnergyPage() {
                   </div>
                 </div>
 
+                {/* 기후위기 정보 */}
+                <div className="mt-6 pt-6 border-t border-gray-200">
+                  <div className="mb-4">
+                    <h3 className="text-base font-semibold text-gray-900 mb-1 flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
+                      기후위기 정보
+                    </h3>
+                    <p className="text-xs text-gray-600">
+                      재생에너지 설비 운영에 영향을 미치는 기후 리스크
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* 침수 위험 */}
+                    <div className={`bg-white rounded-lg p-4 border-2 ${weatherData.precipitation > 50
+                      ? 'border-red-300 bg-red-50'
+                      : weatherData.precipitation > 20
+                        ? 'border-orange-300 bg-orange-50'
+                        : 'border-gray-200'
+                      }`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Waves className={`h-4 w-4 ${weatherData.precipitation > 50
+                            ? 'text-red-600'
+                            : weatherData.precipitation > 20
+                              ? 'text-orange-600'
+                              : 'text-gray-600'
+                            }`} />
+                          <span className="text-sm font-semibold text-gray-900">침수 위험</span>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={`text-xs ${weatherData.precipitation > 50
+                            ? 'border-red-300 bg-red-100 text-red-700'
+                            : weatherData.precipitation > 20
+                              ? 'border-orange-300 bg-orange-100 text-orange-700'
+                              : 'border-gray-300 bg-gray-100 text-gray-700'
+                            }`}
+                        >
+                          {weatherData.precipitation > 50
+                            ? '높음'
+                            : weatherData.precipitation > 20
+                              ? '보통'
+                              : '낮음'}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-gray-600 space-y-1">
+                        <p>현재 강수량: <span className="font-semibold text-gray-900">{weatherData.precipitation.toFixed(1)} mm/h</span></p>
+                        <p className="text-xs text-gray-500">
+                          {weatherData.precipitation > 50
+                            ? '⚠️ 설비 보호 조치 필요 (비상 대기 모드 권장)'
+                            : weatherData.precipitation > 20
+                              ? '⚡ 강수량 모니터링 필요'
+                              : '✅ 정상 운영 가능'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 폭염 위험 */}
+                    <div className={`bg-white rounded-lg p-4 border-2 ${weatherData.temperature > 35
+                      ? 'border-red-300 bg-red-50'
+                      : weatherData.temperature > 30
+                        ? 'border-orange-300 bg-orange-50'
+                        : 'border-gray-200'
+                      }`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Flame className={`h-4 w-4 ${weatherData.temperature > 35
+                            ? 'text-red-600'
+                            : weatherData.temperature > 30
+                              ? 'text-orange-600'
+                              : 'text-gray-600'
+                            }`} />
+                          <span className="text-sm font-semibold text-gray-900">폭염 위험</span>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={`text-xs ${weatherData.temperature > 35
+                            ? 'border-red-300 bg-red-100 text-red-700'
+                            : weatherData.temperature > 30
+                              ? 'border-orange-300 bg-orange-100 text-orange-700'
+                              : 'border-gray-300 bg-gray-100 text-gray-700'
+                            }`}
+                        >
+                          {weatherData.temperature > 35
+                            ? '높음'
+                            : weatherData.temperature > 30
+                              ? '보통'
+                              : '낮음'}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-gray-600 space-y-1">
+                        <p>현재 기온: <span className="font-semibold text-gray-900">{weatherData.temperature.toFixed(1)}°C</span></p>
+                        <p className="text-xs text-gray-500">
+                          {weatherData.temperature > 35
+                            ? '⚠️ 태양광 패널 효율 저하 가능 (냉각 시스템 점검 필요)'
+                            : weatherData.temperature > 30
+                              ? '⚡ 고온 모니터링 필요'
+                              : '✅ 정상 운영 가능'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-4 border-t border-gray-200">
+                    <p className="text-xs text-gray-600">
+                      💡 기후위기 정보는 실시간 기상 데이터를 기반으로 계산됩니다.
+                      위험 수준이 높을 경우 설비 보호 및 운영 계획 조정이 필요할 수 있습니다.
+                    </p>
+                  </div>
+                </div>
+
                 {/* 데이터 출처 및 업데이트 시간 */}
                 <div className="mt-4 pt-4 border-t border-gray-100">
                   <div className="flex items-center justify-between text-xs text-gray-500">
@@ -749,6 +599,65 @@ export default function RenewableEnergyPage() {
                         </span>
                       </div>
                     )}
+                  </div>
+                </div>
+
+                {/* 재생에너지 용량 정보 */}
+                <div className="mt-6 pt-6 border-t border-gray-200">
+                  <div className="mb-4">
+                    <h3 className="text-base font-semibold text-gray-900 mb-1 flex items-center gap-2">
+                      <Zap className="h-4 w-4 text-gray-600" />
+                      재생에너지 용량 정보
+                    </h3>
+                    <p className="text-xs text-gray-600">
+                      현재 운영 중인 재생에너지 설비의 총 용량 및 운영 현황
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Wind className="h-4 w-4 text-blue-600" />
+                        <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">풍력 용량</span>
+                      </div>
+                      <div className="text-2xl font-bold text-gray-900 mb-1">
+                        {windCapacity} <span className="text-base font-normal text-gray-600">MW</span>
+                      </div>
+                      <div className="text-xs text-gray-600">
+                        현재 발전량: {calculatedWindGeneration.toFixed(1)} MW
+                        <br />
+                        가동률: {((windGenerationRatio || 0) * 100).toFixed(1)}%
+                      </div>
+                    </div>
+
+                    <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg p-4 border border-amber-200">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Sun className="h-4 w-4 text-amber-600" />
+                        <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">태양광 용량</span>
+                      </div>
+                      <div className="text-2xl font-bold text-gray-900 mb-1">
+                        {solarCapacity} <span className="text-base font-normal text-gray-600">MW</span>
+                      </div>
+                      <div className="text-xs text-gray-600">
+                        현재 발전량: {calculatedSolarGeneration.toFixed(1)} MW
+                        <br />
+                        가동률: {((solarGenerationRatio || 0) * 100).toFixed(1)}%
+                      </div>
+                    </div>
+
+                    <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg p-4 border border-gray-200">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Zap className="h-4 w-4 text-gray-600" />
+                        <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">총 용량</span>
+                      </div>
+                      <div className="text-2xl font-bold text-gray-900 mb-1">
+                        {windCapacity + solarCapacity} <span className="text-base font-normal text-gray-600">MW</span>
+                      </div>
+                      <div className="text-xs text-gray-600">
+                        계통 제한: {gridLimit} MW
+                        <br />
+                        여유율: {gridLimit > 0 ? ((1 - expectedGeneration / gridLimit) * 100).toFixed(1) : '0.0'}%
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -927,30 +836,24 @@ export default function RenewableEnergyPage() {
                           <Slider
                             value={[gridLimit]}
                             onValueChange={(value) => {
-                              if (weatherScenario !== 'current') {
-                                setGridLimit(value[0]);
-                              }
+                              setGridLimit(value[0]);
                             }}
                             min={300}
                             max={1000}
                             step={10}
                             className="w-full flex-1"
-                            disabled={weatherScenario === 'current'}
                           />
                           <div className="w-24">
                             <Input
                               type="number"
                               value={gridLimit}
                               onChange={(e) => {
-                                if (weatherScenario !== 'current') {
-                                  const val = parseInt(e.target.value) || 0;
-                                  if (val >= 300 && val <= 1000) {
-                                    setGridLimit(val);
-                                  }
+                                const val = parseInt(e.target.value) || 0;
+                                if (val >= 300 && val <= 1000) {
+                                  setGridLimit(val);
                                 }
                               }}
                               className="text-sm text-center font-semibold"
-                              disabled={weatherScenario === 'current'}
                               min={300}
                               max={1000}
                             />
@@ -1357,7 +1260,7 @@ export default function RenewableEnergyPage() {
                 <Alert className="mb-6 bg-blue-50 border-blue-200">
                   <Info className="h-4 w-4 text-blue-600" />
                   <AlertTitle className="text-blue-900 font-semibold">📊 계산 산정 근거</AlertTitle>
-                  <AlertDescription className="text-blue-800 mt-2 space-y-2">
+                  <div className="text-blue-800 mt-2 space-y-2">
                     <div>
                       <strong>1️⃣ 발전량 추정:</strong> 풍력 발전량과 태양광 발전량을 합산하여 전체 예상 발전량을 계산합니다.
                       <br />
@@ -1374,7 +1277,7 @@ export default function RenewableEnergyPage() {
                       <br />
                       <span className="text-xs text-blue-700">신뢰도는 지속 시간에 따라 높음(4시간 이상), 중간(2~4시간), 낮음(2시간 미만)으로 분류됩니다.</span>
                     </div>
-                  </AlertDescription>
+                  </div>
                 </Alert>
               )}
 
@@ -1459,6 +1362,37 @@ export default function RenewableEnergyPage() {
                   </div>
                 </div>
               </div>
+
+              {/* 잉여전력 활용 안내 */}
+              {surplusPowerMW > 0 && (
+                <div className="mt-6 pt-6 border-t border-gray-200">
+                  <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                    <div className="flex items-start gap-3">
+                      <Brain className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                      <div className="flex-1">
+                        <h3 className="text-sm font-semibold text-gray-900 mb-1">잉여전력 활용 안내</h3>
+                        <p className="text-xs text-gray-600 mb-2">
+                          현재 잉여전력 <span className="font-semibold text-gray-900">{surplusPowerMW.toFixed(1)} MW</span>가 발생했습니다.
+                          이 전력을 수소 생산, 바이오차 제조, 배터리 저장 중 어디에 활용할지는
+                          <span className="font-semibold text-blue-700"> AI 최적화 탭</span>에서 경제성과 탄소 제거 목표를 고려하여 결정됩니다.
+                        </p>
+                        <Button
+                          onClick={() => {
+                            syncFromTabs();
+                            router.push('/ai-optimization');
+                          }}
+                          size="sm"
+                          variant="outline"
+                          className="text-xs h-7 border-blue-300 text-blue-700 hover:bg-blue-100"
+                        >
+                          <Brain className="h-3 w-3 mr-1" />
+                          AI 최적화 탭에서 배분 비율 확인
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* 다음 단계 연결 버튼 (CTA) */}
               <div className="pt-6 border-t mt-6">
@@ -1755,67 +1689,123 @@ export default function RenewableEnergyPage() {
           </CardContent>
         </Card>
 
-        {/* 출력값 (다음 탭으로 전달) */}
-        <Card className="mb-8 border-2 border-purple-300 bg-purple-50/30">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-purple-600" />
-              출력값 (다음 탭으로 전달)
-            </CardTitle>
-            <p className="text-sm text-gray-600 mt-2">
-              이 데이터가 Optimization Agent의 입력값이 됩니다
-            </p>
+        {/* 출력값 (AI 최적화로 전달) - 접을 수 있음 */}
+        <Card className="mb-6 border border-gray-200 bg-white shadow-sm">
+          <CardHeader className="border-b border-gray-100">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-lg font-medium text-gray-900">
+                  <Code className="h-5 w-5 text-gray-600" />
+                  출력값 (Optimization으로 전달)
+                </CardTitle>
+                <p className="text-sm text-gray-600 mt-2">
+                  이 데이터가 Optimization Agent의 입력값이 됩니다 (개발자용)
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowOutputData(!showOutputData)}
+                className="flex items-center gap-2 border-gray-300 text-gray-700 hover:bg-gray-50"
+              >
+                {showOutputData ? '접기' : '펼치기'}
+                <TrendingUp className={`h-4 w-4 transition-transform ${showOutputData ? 'rotate-180' : ''}`} />
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="bg-white p-6 rounded-lg border border-purple-200 mb-4">
-              <pre className="text-sm text-gray-800 whitespace-pre-wrap font-mono">
-                {JSON.stringify(outputData, null, 2)}
-              </pre>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-              <div className="p-3 bg-white rounded-lg border">
-                <div className="text-xs text-gray-500 mb-1">잉여전력</div>
-                <div className="text-xl font-bold text-purple-600">
-                  {outputData.surplus_power_mw.toFixed(1)} MW
+          {showOutputData && (
+            <CardContent>
+              <div className="bg-white p-6 rounded-lg border border-purple-200 mb-4">
+                <pre className="text-sm text-gray-800 whitespace-pre-wrap font-mono">
+                  {JSON.stringify(outputData, null, 2)}
+                </pre>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+                <div className="p-3 bg-white rounded-lg border">
+                  <div className="text-xs text-gray-500 mb-1">옵션</div>
+                  <Badge className="bg-gray-100 text-gray-800 border-gray-300">
+                    {outputData.option}
+                  </Badge>
                 </div>
-                <div className="text-xs text-gray-400 mt-1">
-                  ({outputData.surplus_power_kwh.toLocaleString()} kWh)
+                <div className="p-3 bg-white rounded-lg border">
+                  <div className="text-xs text-gray-500 mb-1">잉여전력</div>
+                  <div className="text-xl font-semibold text-gray-900">
+                    {outputData.surplus_power_mw.toFixed(1)} <span className="text-sm font-normal">MW</span>
+                  </div>
+                </div>
+                <div className="p-3 bg-white rounded-lg border border-gray-200">
+                  <div className="text-xs text-gray-500 mb-1 uppercase tracking-wide">지속 시간</div>
+                  <div className="text-xl font-semibold text-gray-900">
+                    {outputData.surplus_duration_hours} <span className="text-sm font-normal">시간</span>
+                  </div>
+                </div>
+                <div className="p-3 bg-white rounded-lg border border-gray-200">
+                  <div className="text-xs text-gray-500 mb-1 uppercase tracking-wide">신뢰도</div>
+                  <Badge className={
+                    outputData.confidence === 'high'
+                      ? 'bg-green-100 text-green-800 border-green-300'
+                      : outputData.confidence === 'medium'
+                        ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
+                        : 'bg-gray-100 text-gray-800 border-gray-300'
+                  }>
+                    {confidenceLabel}
+                  </Badge>
+                </div>
+                <div className="p-3 bg-white rounded-lg border border-gray-200">
+                  <div className="text-xs text-gray-500 mb-1 uppercase tracking-wide">총 용량</div>
+                  <div className="text-xl font-semibold text-gray-900">
+                    {outputData.total_capacity} <span className="text-sm font-normal">MW</span>
+                  </div>
                 </div>
               </div>
-              <div className="p-3 bg-white rounded-lg border">
-                <div className="text-xs text-gray-500 mb-1">지속 시간</div>
-                <div className="text-xl font-bold text-blue-600">
-                  {outputData.surplus_duration_hours} 시간
-                </div>
-              </div>
-              <div className="p-3 bg-white rounded-lg border">
-                <div className="text-xs text-gray-500 mb-1">신뢰도</div>
-                <Badge className={
-                  outputData.confidence === 'high'
-                    ? 'bg-green-100 text-green-800 border-green-300'
-                    : outputData.confidence === 'medium'
-                      ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
-                      : 'bg-gray-100 text-gray-800 border-gray-300'
-                }>
-                  {confidenceLabel}
-                </Badge>
-              </div>
-            </div>
 
-            {/* AI 최적화로 이동 버튼 */}
-            <Button
-              onClick={() => {
-                syncFromTabs();
-                router.push('/ai-optimization');
-              }}
-              className="w-full bg-purple-500 hover:bg-purple-600 text-white text-lg py-6"
-              size="lg"
-            >
-              <Brain className="h-5 w-5 mr-2" />
-              AI 최적화 탭으로 이동 (이 데이터를 사용하여 결정합니다)
-              <ArrowRight className="h-5 w-5 ml-2" />
-            </Button>
-          </CardContent>
+              {/* 결과 저장 및 AI 최적화 이동 버튼 */}
+              <div className="flex gap-3 pt-4 border-t">
+                <Button
+                  onClick={() => {
+                    // 1. localStorage에 히스토리 저장
+                    const resultData = {
+                      timestamp: new Date().toISOString(),
+                      windCapacity,
+                      solarCapacity,
+                      gridLimit,
+                      expectedGeneration: expectedGeneration.toFixed(1),
+                      surplusPower: surplusPowerMW.toFixed(1),
+                      surplusDuration: surplusDurationHours,
+                      confidence,
+                      outputData,
+                    };
+
+                    // 히스토리 배열로 저장
+                    const history = JSON.parse(localStorage.getItem('renewable_energy_history') || '[]');
+                    history.unshift(resultData); // 최신 항목을 앞에 추가
+                    if (history.length > 10) history.pop(); // 최대 10개만 유지
+                    localStorage.setItem('renewable_energy_history', JSON.stringify(history));
+
+                    // 2. AI 최적화 탭에 즉시 반영
+                    syncFromTabs();
+
+                    alert(`결과가 저장되었습니다.\n잉여전력: ${outputData.surplus_power_mw.toFixed(1)} MW\nAI 최적화 탭에서 확인할 수 있습니다.`);
+                  }}
+                  className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white"
+                >
+                  <Save className="h-4 w-4" />
+                  결과 저장 (AI 최적화에 반영)
+                </Button>
+                <Button
+                  onClick={() => {
+                    syncFromTabs();
+                    router.push('/ai-optimization');
+                  }}
+                  className="flex items-center gap-2 bg-gray-700 hover:bg-gray-600 text-white"
+                >
+                  <Brain className="h-4 w-4" />
+                  AI 최적화 탭으로 이동
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          )}
         </Card>
       </div>
     </div>

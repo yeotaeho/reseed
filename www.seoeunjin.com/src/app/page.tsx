@@ -14,30 +14,25 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-seed-50 via-white to-hydrogen-50">
+    <div className="min-h-screen bg-background">
       {/* Hero Section */}
       <div className="container mx-auto px-4 py-20">
         <div className="text-center max-w-4xl mx-auto">
           {/* Logo */}
           <div className="flex justify-center mb-8">
-            <div className="relative">
-              <Sprout className="h-24 w-24 text-seed-500 animate-leaf-sway" />
-              <div className="absolute -top-2 -right-2 w-6 h-6 bg-hydrogen-400 rounded-full animate-pulse"></div>
-            </div>
+            <Sprout className="h-24 w-24 text-primary" />
           </div>
 
           {/* Title */}
-          <h1 className="text-6xl font-bold mb-6">
-            <span className="bg-gradient-to-r from-seed-600 to-hydrogen-500 bg-clip-text text-transparent">
-              RE:SEED
-            </span>
+          <h1 className="text-6xl font-bold mb-6 text-foreground">
+            RE:SEED
           </h1>
           
-          <p className="text-3xl font-semibold text-gray-700 mb-4">
+          <p className="text-3xl font-semibold text-foreground mb-4">
             AI 기반 에너지·탄소 통합 최적화 플랫폼
           </p>
           
-          <p className="text-xl text-gray-600 mb-12 leading-relaxed">
+          <p className="text-xl text-muted-foreground mb-12 leading-relaxed">
             국내 고재생에너지·고산업 밀집 지역 전반에 적용 가능한<br />
             재생에너지·수소·CCUS·산업 에너지 소비 통합 운영 플랫폼
           </p>
@@ -47,7 +42,7 @@ export default function HomePage() {
             <Button
               size="lg"
               onClick={() => router.push('/dashboard')}
-              className="bg-seed-500 hover:bg-seed-600 text-white px-8 py-6 text-lg shadow-lg"
+              className="bg-primary hover:bg-primary/90 text-white px-8 py-6 text-lg"
             >
               대시보드 시작하기
               <ArrowRight className="ml-2 h-5 w-5" />
@@ -56,7 +51,7 @@ export default function HomePage() {
               size="lg"
               variant="outline"
               onClick={() => router.push('/about')}
-              className="border-seed-500 text-seed-600 hover:bg-seed-50 px-8 py-6 text-lg"
+              className="border-primary text-primary hover:bg-muted px-8 py-6 text-lg"
             >
               프로젝트 소개
             </Button>

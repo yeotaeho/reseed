@@ -27,6 +27,7 @@ interface EnergyState {
   optimizationInput: OptimizationInput | null;
   surplusEnergy: number;
   isLoading: boolean;
+  weatherUpdateInterval: NodeJS.Timeout | null;
   
   // Actions
   updateGeneration: (generation: EnergyGeneration) => void;
@@ -39,6 +40,8 @@ interface EnergyState {
   fetchEnergyData: () => Promise<void>;
   recalculateGeneration: () => void;
   recalculateForecast: (windCapacity: number, solarCapacity: number, gridLimit: number) => void;
+  startWeatherUpdateInterval: (nx?: number, ny?: number) => void;
+  stopWeatherUpdateInterval: () => void;
 }
 
 const initialSuitability: GenerationSuitability = {
@@ -58,6 +61,7 @@ export const useEnergyStore = create<EnergyState>((set, get) => ({
   optimizationInput: null,
   surplusEnergy: 0,
   isLoading: false,
+  weatherUpdateInterval: null,
 
   updateGeneration: (generation) =>
     set({ currentGeneration: generation }),
@@ -241,6 +245,114 @@ export const useEnergyStore = create<EnergyState>((set, get) => ({
       });
     } finally {
       set({ isLoading: false });
+    }
+  },
+
+  startWeatherUpdateInterval: (nx?: number, ny?: number) => {
+    // 기존 interval이 있으면 정리
+    const { weatherUpdateInterval } = get();
+    if (weatherUpdateInterval) {
+      clearInterval(weatherUpdateInterval);
+    }
+
+    // 실시간 기상 데이터 시뮬레이션 함수 (API가 없을 때 사용)
+    const simulateRealTimeWeather = () => {
+      const now = new Date();
+      const hour = now.getHours();
+
+      // 시간대별 기본 패턴
+      let baseWindSpeed = 8;
+      let baseSolarIrradiance = 500;
+      let baseCloudCover = 30;
+
+      // 시간대별 패턴 (실제 기상 패턴 반영)
+      if (hour >= 6 && hour < 12) {
+        // 오전: 풍속 증가, 일사량 증가
+        baseWindSpeed = 10 + Math.sin((hour - 6) / 6 * Math.PI) * 3;
+        baseSolarIrradiance = 300 + (hour - 6) * 80;
+        baseCloudCover = 25;
+      } else if (hour >= 12 && hour < 18) {
+        // 오후: 최대 일사량, 풍속 안정
+        baseWindSpeed = 12 + Math.random() * 2;
+        baseSolarIrradiance = 800 + Math.random() * 150;
+        baseCloudCover = 20 + Math.random() * 15;
+      } else if (hour >= 18 && hour < 22) {
+        // 저녁: 일사량 감소, 풍속 유지
+        baseWindSpeed = 9 + Math.random() * 2;
+        baseSolarIrradiance = 400 - (hour - 18) * 50;
+        baseCloudCover = 30 + Math.random() * 20;
+      } else {
+        // 밤/새벽: 낮은 일사량, 풍속 변동
+        baseWindSpeed = 6 + Math.random() * 4;
+        baseSolarIrradiance = 0;
+        baseCloudCover = 40 + Math.random() * 20;
+      }
+
+      // 랜덤 변동성 추가 (실제 기상 데이터처럼)
+      const windVariation = (Math.random() - 0.5) * 2; // -1 ~ +1 m/s
+      const solarVariation = (Math.random() - 0.5) * 100; // -50 ~ +50 W/m²
+      const cloudVariation = (Math.random() - 0.5) * 10; // -5 ~ +5 %
+
+      // 기온 계산: 현재 시간대에 맞는 현실적인 기온
+      const month = now.getMonth(); // 0-11
+      const isSummer = month >= 5 && month <= 8; // 6-9월
+      const baseTemp = isSummer
+        ? 22 + Math.sin((hour - 6) / 12 * Math.PI) * 6 // 여름: 16-28도
+        : 8 + Math.sin((hour - 6) / 12 * Math.PI) * 4;  // 겨울: 4-12도
+
+      const newWeather: WeatherData = {
+        windSpeed: Math.round((Math.max(0, Math.min(25, baseWindSpeed + windVariation))) * 10) / 10,
+        solarIrradiance: Math.round(Math.max(0, Math.min(1000, baseSolarIrradiance + solarVariation))),
+        cloudCover: Math.round((Math.max(0, Math.min(100, baseCloudCover + cloudVariation))) * 10) / 10,
+        precipitation: Math.random() < 0.1 ? Math.round((Math.random() * 5) * 10) / 10 : 0,
+        temperature: Math.round((baseTemp + (Math.random() - 0.5) * 2) * 10) / 10,
+      };
+
+      get().updateWeather(newWeather);
+    };
+
+    // 기상 데이터 가져오기 함수
+    const fetchWeatherData = async () => {
+      try {
+        const { fetchKMAWeatherData, isKMAAPIAvailable } = await import('@/lib/services/weatherApi');
+        
+        if (isKMAAPIAvailable()) {
+          // 좌표가 제공되면 해당 좌표 사용, 없으면 기본값
+          const apiWeather = nx !== undefined && ny !== undefined
+            ? await fetchKMAWeatherData(nx, ny)
+            : await fetchKMAWeatherData();
+          
+          if (apiWeather) {
+            get().updateWeather(apiWeather);
+            return;
+          }
+        }
+
+        // API가 없거나 실패하면 시뮬레이션 데이터 사용
+        simulateRealTimeWeather();
+      } catch (error) {
+        console.error('기상 데이터 가져오기 실패:', error);
+        // 에러 시 시뮬레이션 데이터 사용
+        simulateRealTimeWeather();
+      }
+    };
+
+    // 초기 실행
+    fetchWeatherData();
+
+    // 30초마다 업데이트 (탭이 비활성화되어 있어도 계속 실행)
+    const interval = setInterval(() => {
+      fetchWeatherData();
+    }, 30000);
+
+    set({ weatherUpdateInterval: interval });
+  },
+
+  stopWeatherUpdateInterval: () => {
+    const { weatherUpdateInterval } = get();
+    if (weatherUpdateInterval) {
+      clearInterval(weatherUpdateInterval);
+      set({ weatherUpdateInterval: null });
     }
   },
 }));

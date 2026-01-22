@@ -11,7 +11,7 @@ import {
   User,
   LogOut,
   FileText,
-  ArrowRight
+  LayoutDashboard
 } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useUserStore } from '@/store/userStore';
@@ -28,90 +28,137 @@ export function Navigation() {
     router.push('/');
   };
 
-  const tabs = [
+  const dashboardTabs = [
     { id: 'about', label: 'About', path: '/about', icon: Info },
     { id: 'renewable', label: 'RE100', path: '/renewable-energy', icon: Wind },
     { id: 'hydrogen', label: 'Green H₂', path: '/green-hydrogen', icon: Droplet },
     { id: 'biochar', label: 'Biochar', path: '/biochar', icon: Leaf },
     { id: 'ai', label: 'AI 최적화', path: '/ai-optimization', icon: Brain },
+  ];
+
+  const otherTabs = [
     { id: 'mrv', label: '보고서(MRV)', path: '/mrv', icon: FileText },
   ];
 
   return (
-    <nav className="bg-white border-b border-border shadow-sm sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <div
-            className="flex items-center space-x-3 cursor-pointer"
-            onClick={() => router.push('/')}
-          >
-            <div className="relative">
-              <Sprout className="h-8 w-8 text-seed-500 leaf-sway" />
-              <div className="absolute -top-1 -right-1 w-3 h-3 bg-hydrogen-400 rounded-full animate-pulse"></div>
-            </div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-seed-600 to-hydrogen-500 bg-clip-text text-transparent">
-              RE:SEED
-            </h1>
-          </div>
+    <aside className="fixed left-0 top-0 h-screen w-64 bg-sidebar border-r border-sidebar-border flex flex-col z-50">
+      {/* Logo */}
+      <div
+        className="flex items-center space-x-3 px-6 py-6 cursor-pointer border-b border-sidebar-border"
+        onClick={() => router.push('/')}
+      >
+        <Sprout className="h-8 w-8 text-sidebar-primary" />
+        <h1 className="text-xl font-bold text-sidebar-foreground">
+          RE:SEED
+        </h1>
+      </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center space-x-1">
-            {tabs.map((tab) => {
+      {/* Navigation Menu */}
+      <nav className="flex-1 overflow-y-auto px-4 py-6">
+        {/* DASHBOARD Section */}
+        <div className="mb-8">
+          <h2 className="text-xs font-semibold text-sidebar-foreground/60 uppercase tracking-wider px-3 mb-3">
+            DASHBOARD
+          </h2>
+          <div className="space-y-1">
+            {dashboardTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = pathname === tab.path || pathname.startsWith(tab.path + '/');
 
               return (
-                <Button
+                <button
                   key={tab.id}
-                  variant={isActive ? "default" : "ghost"}
                   onClick={() => router.push(tab.path)}
                   className={`
-                    flex items-center space-x-2 px-4 py-2 rounded-lg transition-all duration-300
+                    w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg transition-all duration-200
                     ${isActive
-                      ? 'bg-seed-500 text-white shadow-lg hover:bg-seed-600'
-                      : 'text-muted-foreground hover:text-seed-600 hover:bg-seed-50'
+                      ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                      : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                     }
                   `}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'seed-grow' : ''}`} />
+                  <Icon className="h-5 w-5" />
                   <span className="font-medium text-sm">{tab.label}</span>
-                </Button>
+                </button>
               );
             })}
-
-            {/* 로그인되지 않은 경우 로그인 버튼 표시 */}
-            {!user && (
-              <Button
-                onClick={() => router.push('/login')}
-                className="flex items-center space-x-2 px-4 py-2 rounded-lg bg-seed-500 text-white hover:bg-seed-600 shadow-sm transition-all duration-200 ml-2"
-              >
-                <User className="h-4 w-4" />
-                <span className="font-medium text-sm">로그인</span>
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            )}
-
-            {/* 로그인된 경우 사용자 정보 + 로그아웃 버튼 표시 */}
-            {user && (
-              <>
-                <div className="flex items-center space-x-2 px-4 py-2 text-muted-foreground border-l border-border ml-2">
-                  <User className="h-4 w-4" />
-                  <span className="font-medium text-sm">{user.name || user.email}</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  onClick={handleLogout}
-                  className="flex items-center space-x-2 px-4 py-2 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span className="font-medium text-sm">로그아웃</span>
-                </Button>
-              </>
-            )}
           </div>
         </div>
+
+        {/* Other Section */}
+        {otherTabs.length > 0 && (
+          <div className="mb-8">
+            <h2 className="text-xs font-semibold text-sidebar-foreground/60 uppercase tracking-wider px-3 mb-3">
+              REPORTS
+            </h2>
+            <div className="space-y-1">
+              {otherTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = pathname === tab.path || pathname.startsWith(tab.path + '/');
+
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => router.push(tab.path)}
+                    className={`
+                      w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg transition-all duration-200
+                      ${isActive
+                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                        : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                      }
+                    `}
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span className="font-medium text-sm">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </nav>
+
+      {/* Bottom Section */}
+      <div className="border-t border-sidebar-border px-4 py-4 space-y-2">
+        {/* User Profile */}
+        {user && (
+          <div className="flex items-center space-x-3 px-3 py-2">
+            <div className="h-10 w-10 rounded-full bg-sidebar-primary flex items-center justify-center">
+              <User className="h-5 w-5 text-sidebar-primary-foreground" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-sidebar-foreground truncate">
+                {user.name || user.email}
+              </p>
+              {user.id && (
+                <p className="text-xs text-sidebar-foreground/60">
+                  User ID: {user.id}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Login/Logout */}
+        {!user ? (
+          <Button
+            onClick={() => router.push('/login')}
+            className="w-full bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
+          >
+            <User className="h-4 w-4 mr-2" />
+            로그인
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={handleLogout}
+            className="w-full text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent"
+          >
+            <LogOut className="h-4 w-4 mr-2" />
+            로그아웃
+          </Button>
+        )}
       </div>
-    </nav>
+    </aside>
   );
 }

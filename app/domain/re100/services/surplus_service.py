@@ -1,0 +1,225 @@
+"""잉여 전력 계산 통합 서비스"""
+from sqlalchemy.orm import Session
+from typing import Dict, Optional
+import logging
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+class SurplusService:
+    """잉여 전력 계산 및 저장 서비스"""
+    
+    def __init__(self, db: Session):
+        self.db = db
+        
+        # Repository 및 Calculator import
+        try:
+            from ..repository.power_capacity_repository import PowerCapacityRepository
+            from ..repository.re100_repository import RE100Repository
+            from ..services.wind_calculator import WindCalculator
+            from ..services.solar_calculator import SolarCalculator
+            from ..enums.region_code import RegionCode
+        except ImportError:
+            from repository.power_capacity_repository import PowerCapacityRepository
+            from repository.re100_repository import RE100Repository
+            from services.wind_calculator import WindCalculator
+            from services.solar_calculator import SolarCalculator
+            from enums.region_code import RegionCode
+        
+        self.capacity_repo = PowerCapacityRepository(db)
+        self.re100_repo = RE100Repository(db)
+        self.wind_calc = WindCalculator()
+        self.solar_calc = SolarCalculator()
+        self.region_code_enum = RegionCode
+    
+    def calculate_wind_surplus(
+        self,
+        region: str,
+        wind_speed: float,
+        current_demand: float,
+        save_to_db: bool = True
+    ) -> Dict:
+        """
+        풍력 발전 잉여 전력 계산 및 저장
+        
+        Args:
+            region: 지역명 (예: '강원도 태백시')
+            wind_speed: 풍속 (m/s)
+            current_demand: 현재 지역 전력 수요 (MW)
+            save_to_db: DB에 저장할지 여부
+        
+        Returns:
+            계산 결과 딕셔너리
+        """
+        # 1. 설비 용량 조회
+        installed_capacity = self.capacity_repo.get_wind_capacity(region)
+        
+        if installed_capacity is None:
+            return {
+                "error": "해당 지역의 풍력 설비 데이터를 찾을 수 없습니다",
+                "region": region
+            }
+        
+        # 2. 예상 발전량 계산
+        generation_result = self.wind_calc.calculate_generation(
+            installed_capacity,
+            wind_speed
+        )
+        
+        expected_generation = generation_result['expected_generation_mw']
+        
+        # 3. 잉여 전력 계산
+        surplus_mw = expected_generation - current_demand
+        actual_surplus = max(0, surplus_mw)
+        
+        # 4. 잉여 지속 시간 추정 (간단한 모델: 풍속이 유지된다고 가정)
+        # 실제로는 기상 예보 데이터를 활용해야 함
+        if actual_surplus > 0:
+            # 풍속에 따라 지속 시간 추정 (풍속이 높을수록 더 오래 유지)
+            if wind_speed >= self.wind_calc.RATED_SPEED:
+                duration_hours = 3.0  # 정격 풍속 이상: 3시간
+            elif wind_speed >= 8.0:
+                duration_hours = 2.0  # 중간 풍속: 2시간
+            else:
+                duration_hours = 1.0  # 낮은 풍속: 1시간
+        else:
+            duration_hours = 0.0
+        
+        # 5. DB에 저장
+        saved_report_id = None
+        if save_to_db and actual_surplus > 0:
+            try:
+                region_code = self.region_code_enum.from_region_name(region)
+                
+                report = self.re100_repo.create_report(
+                    region_code=region_code,
+                    surplus_power_mw=actual_surplus,
+                    surplus_duration_hours=duration_hours
+                )
+                
+                saved_report_id = report.id
+                logger.info(
+                    f"✅ 풍력 잉여전력 DB 저장 완료: "
+                    f"ID={report.id}, region={region}, "
+                    f"surplus={actual_surplus}MW, duration={duration_hours}h"
+                )
+            except Exception as e:
+                logger.error(f"❌ DB 저장 실패: {str(e)}")
+        
+        # 6. 결과 반환
+        return {
+            "region": region,
+            "energy_type": "wind",
+            "installed_capacity_mw": round(installed_capacity, 2),
+            "wind_speed_ms": wind_speed,
+            "efficiency": round(generation_result['efficiency'] * 100, 1),
+            "expected_generation_mw": expected_generation,
+            "current_demand_mw": round(current_demand, 2),
+            "surplus_mw": round(actual_surplus, 2),
+            "surplus_duration_hours": duration_hours,
+            "is_curtailment_risk": actual_surplus > 0,
+            "saved_to_db": save_to_db and actual_surplus > 0,
+            "report_id": saved_report_id,
+            "timestamp": datetime.now().isoformat()
+        }
+    
+    def calculate_solar_surplus(
+        self,
+        region: str,
+        irradiance: float,
+        current_demand: float,
+        cloud_cover: float = 0.0,
+        save_to_db: bool = True
+    ) -> Dict:
+        """
+        태양광 발전 잉여 전력 계산 및 저장
+        
+        Args:
+            region: 지역명
+            irradiance: 일사량 (W/m²)
+            current_demand: 현재 지역 전력 수요 (MW)
+            cloud_cover: 구름량 (0.0 ~ 1.0)
+            save_to_db: DB에 저장할지 여부
+        
+        Returns:
+            계산 결과 딕셔너리
+        """
+        # 1. 설비 용량 조회
+        installed_capacity = self.capacity_repo.get_solar_capacity(region)
+        
+        if installed_capacity is None:
+            return {
+                "error": "해당 지역의 태양광 설비 데이터를 찾을 수 없습니다",
+                "region": region
+            }
+        
+        # 2. 예상 발전량 계산
+        current_hour = datetime.now().hour
+        generation_result = self.solar_calc.calculate_generation(
+            installed_capacity,
+            irradiance,
+            hour=current_hour,
+            cloud_cover=cloud_cover
+        )
+        
+        expected_generation = generation_result['expected_generation_mw']
+        
+        # 3. 잉여 전력 계산
+        surplus_mw = expected_generation - current_demand
+        actual_surplus = max(0, surplus_mw)
+        
+        # 4. 잉여 지속 시간 추정 (태양광은 시간대에 따라 다름)
+        if actual_surplus > 0:
+            # 정오 부근(11-14시)에는 더 오래 지속
+            if 11 <= current_hour <= 14:
+                duration_hours = 3.0
+            elif 9 <= current_hour <= 16:
+                duration_hours = 2.0
+            else:
+                duration_hours = 1.0
+            
+            # 구름량이 많으면 지속 시간 감소
+            duration_hours *= (1.0 - cloud_cover * 0.5)
+        else:
+            duration_hours = 0.0
+        
+        # 5. DB에 저장
+        saved_report_id = None
+        if save_to_db and actual_surplus > 0:
+            try:
+                region_code = self.region_code_enum.from_region_name(region)
+                
+                report = self.re100_repo.create_report(
+                    region_code=region_code,
+                    surplus_power_mw=actual_surplus,
+                    surplus_duration_hours=duration_hours
+                )
+                
+                saved_report_id = report.id
+                logger.info(
+                    f"✅ 태양광 잉여전력 DB 저장 완료: "
+                    f"ID={report.id}, region={region}, "
+                    f"surplus={actual_surplus}MW, duration={duration_hours}h"
+                )
+            except Exception as e:
+                logger.error(f"❌ DB 저장 실패: {str(e)}")
+        
+        # 6. 결과 반환
+        return {
+            "region": region,
+            "energy_type": "solar",
+            "installed_capacity_mw": round(installed_capacity, 2),
+            "irradiance_wm2": irradiance,
+            "cloud_cover": cloud_cover,
+            "hour": current_hour,
+            "efficiency": round(generation_result['efficiency'] * 100, 1),
+            "expected_generation_mw": expected_generation,
+            "current_demand_mw": round(current_demand, 2),
+            "surplus_mw": round(actual_surplus, 2),
+            "surplus_duration_hours": round(duration_hours, 2),
+            "is_curtailment_risk": actual_surplus > 0,
+            "saved_to_db": save_to_db and actual_surplus > 0,
+            "report_id": saved_report_id,
+            "timestamp": datetime.now().isoformat()
+        }
+

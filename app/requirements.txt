@@ -1,0 +1,22 @@
+# 통합 FastAPI 서버 의존성 패키지
+# RE100, Green H2, Biochar, AI Orchestration 모든 도메인
+
+# FastAPI 및 웹 프레임워크
+fastapi>=0.115.0
+uvicorn>=0.32.0
+
+# 데이터베이스 (PostgreSQL / NeonDB)
+sqlalchemy>=2.0.23
+psycopg2-binary>=2.9.9
+
+# 데이터 검증 및 직렬화
+pydantic>=2.10.0
+
+# 환경 변수 관리
+python-dotenv>=1.0.0
+
+# 스케줄러 (10분 간격 자동 저장)
+APScheduler>=3.10.0
+
+# CORS 지원 (FastAPI 내장)
+

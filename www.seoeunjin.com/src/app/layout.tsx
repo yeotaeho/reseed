@@ -29,10 +29,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <Navigation />
-        <main className="min-h-screen">
-          {children}
-        </main>
+        <div className="flex">
+          <Navigation />
+          <main className="flex-1 ml-64 min-h-screen">
+            {children}
+          </main>
+        </div>
       </body>
     </html>
   );

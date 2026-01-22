@@ -58,10 +58,9 @@ export const useOptimizationStore = create<OptimizationState>((set, get) => ({
     // 재생에너지 탭 데이터 - 실제 계산된 값 사용
     const energyInput = energyStore.optimizationInput;
     const maxExcessPower = energyInput?.forecast_excess_power || 90; // MW (예측 잉여전력)
-    const surplusPower = maxExcessPower * 1000; // MW → kWh 변환 (OptimizationInput은 kWh 단위 사용)
-    
-    // ForecastSurplus는 실제 잉여전력 지속 시간 사용 (있으면)
+    // 레퍼런스: agent.md - SurplusPower는 총량(kWh) = MW × 1000 × 지속시간(h)
     const forecastSurplus = energyInput?.surplus_duration_hours || 6; // h
+    const surplusPower = maxExcessPower * 1000 * forecastSurplus; // 총 잉여전력 kWh
 
     // 수소 탭 데이터
     const hydrogenOptimization = hydrogenStore.optimizationInput;

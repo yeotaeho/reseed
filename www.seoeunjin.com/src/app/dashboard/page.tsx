@@ -14,23 +14,23 @@ export default function DashboardPage() {
   }, [fetchDashboardData]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-seed-50 via-white to-hydrogen-50">
+    <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">종합 대시보드</h1>
-          <p className="text-gray-600">RE:SEED 통합 최적화 플랫폼 실시간 현황</p>
+          <h1 className="text-4xl font-bold text-foreground mb-2">종합 대시보드</h1>
+          <p className="text-muted-foreground">RE:SEED 통합 최적화 플랫폼 실시간 현황</p>
         </div>
 
         {/* Main Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {/* 재생에너지 */}
-          <Card className="border-l-4 border-l-hydrogen-500 hover:shadow-lg transition-shadow">
+          <Card className="border-l-4 border-l-primary hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 재생에너지 발전
               </CardTitle>
-              <Wind className="h-5 w-5 text-hydrogen-500" />
+              <Wind className="h-5 w-5 text-primary" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-gray-900">
@@ -46,7 +46,7 @@ export default function DashboardPage() {
               <div className="mt-2">
                 <div className="w-full bg-gray-200 rounded-full h-2">
                   <div 
-                    className="bg-hydrogen-500 h-2 rounded-full transition-all duration-500"
+                    className="bg-primary h-2 rounded-full transition-all duration-500"
                     style={{ width: `${overview.renewableEnergy.utilizationRate}%` }}
                   ></div>
                 </div>
@@ -58,12 +58,12 @@ export default function DashboardPage() {
           </Card>
 
           {/* 바이오차 */}
-          <Card className="border-l-4 border-l-seed-500 hover:shadow-lg transition-shadow">
+          <Card className="border-l-4 border-l-primary hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 바이오차 생산
               </CardTitle>
-              <Leaf className="h-5 w-5 text-seed-500" />
+              <Leaf className="h-5 w-5 text-primary" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-gray-900">
@@ -85,7 +85,7 @@ export default function DashboardPage() {
                     <div
                       key={i}
                       className={`w-2 h-2 rounded-full ${
-                        i < overview.biochar.facilitiesActive ? 'bg-seed-500' : 'bg-gray-300'
+                        i < overview.biochar.facilitiesActive ? 'bg-primary' : 'bg-muted'
                       }`}
                     />
                   ))}
@@ -95,12 +95,12 @@ export default function DashboardPage() {
           </Card>
 
           {/* 그린수소 */}
-          <Card className="border-l-4 border-l-hydrogen-400 hover:shadow-lg transition-shadow">
+          <Card className="border-l-4 border-l-primary hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 그린수소 생산
               </CardTitle>
-              <Droplet className="h-5 w-5 text-hydrogen-400" />
+              <Droplet className="h-5 w-5 text-primary" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-gray-900">
@@ -120,12 +120,12 @@ export default function DashboardPage() {
           </Card>
 
           {/* Dual Carbon Score */}
-          <Card className="border-l-4 border-l-purple-500 hover:shadow-lg transition-shadow bg-gradient-to-br from-purple-50 to-white">
+          <Card className="border-l-4 border-l-primary hover:shadow-lg transition-shadow">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 Dual Carbon Score
               </CardTitle>
-              <TrendingUp className="h-5 w-5 text-purple-500" />
+              <TrendingUp className="h-5 w-5 text-primary" />
             </CardHeader>
             <CardContent>
               <div className="text-5xl font-bold text-purple-600">

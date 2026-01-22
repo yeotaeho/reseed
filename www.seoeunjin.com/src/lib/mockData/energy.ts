@@ -46,6 +46,7 @@ export interface OptimizationInput {
   wind_suitability: SuitabilityLevel;
   solar_suitability: SuitabilityLevel;
   confidence_score: number;
+  surplus_duration_hours?: number; // 잉여전력 지속 시간 (h)
 }
 
 export interface CurtailmentData {

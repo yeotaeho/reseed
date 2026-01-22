@@ -91,28 +91,35 @@ export const calculateHydrogenValue = (
 // ③ 바이오차 생산 가치 계산
 export const calculateBiocharValue = (
   BiomassAvailable: boolean,
-  SurplusPower: number, // 전력 기반 처리 가능량 계산용
+  SurplusPower: number, // 총 잉여전력량 (kWh) - 일일 기준으로 변환 필요
   Biochar_ConversionRate: number,
   CarbonRemovalFactor: number,
   CarbonCreditPrice: number,
   Biochar_OperatingCost: number,
-  powerAssistRequired: number = 50 // kWh/ton (전력 보조 투입량)
+  powerAssistRequired: number = 50, // kWh/ton (전력 보조 투입량)
+  ForecastSurplus: number = 6 // h (잉여전력 지속 시간, 일일 기준으로 변환용)
 ): number => {
   // 제약 조건: 바이오매스 없으면 선택 불가
   if (!BiomassAvailable) {
     return -Infinity;
   }
   
-  // 실제 처리 가능량 계산 (간소화: 잉여전력 기반)
-  const powerBasedCapacity = (SurplusPower / powerAssistRequired) * 1000; // ton
+  // SurplusPower는 총량(kWh)이므로 일일 기준으로 변환
+  // 일일 잉여전력 = 총 잉여전력 ÷ 지속시간 × 24시간
+  // 단, 지속시간이 0이거나 없으면 총량을 그대로 사용 (하루치로 가정)
+  const dailySurplusPower = ForecastSurplus > 0 ? (SurplusPower / ForecastSurplus) * 24 : SurplusPower;
+  
+  // 실제 처리 가능량 계산 (레퍼런스: biochar.md)
+  // 전력 기반 처리 가능량 = 일일 잉여전력(kWh) ÷ 전력 보조 투입량(kWh/톤)
+  const powerBasedCapacity = dailySurplusPower / powerAssistRequired; // ton/day
   const biocharInput = powerBasedCapacity; // 간소화
-  const Biochar_Output = (biocharInput * Biochar_ConversionRate) / 100;
-  const CO2_Removed = Biochar_Output * CarbonRemovalFactor;
+  const Biochar_Output = (biocharInput * Biochar_ConversionRate) / 100; // ton/day
+  const CO2_Removed = Biochar_Output * CarbonRemovalFactor; // tCO₂/day
   
-  const carbonCreditValue = CO2_Removed * CarbonCreditPrice;
-  const operatingCost = Biochar_Output * Biochar_OperatingCost;
+  const carbonCreditValue = CO2_Removed * CarbonCreditPrice; // 원/day
+  const operatingCost = Biochar_Output * Biochar_OperatingCost; // 원/day
   
-  return carbonCreditValue - operatingCost;
+  return carbonCreditValue - operatingCost; // 원/day
 };
 
 // ④ 배터리 저장 가치 계산
@@ -139,21 +146,27 @@ export const calculateCarbonImpact = (
   BiomassAvailable: boolean,
   Biochar_ConversionRate: number,
   CarbonRemovalFactor: number,
-  powerAssistRequired: number = 50
+  powerAssistRequired: number = 50,
+  ForecastSurplus: number = 6 // h (일일 기준 변환용)
 ): CarbonImpact => {
   // 전력 판매: 탄소 영향 없음
   const sell = 0;
   
   // 수소: 간접 감축 (회색 수소 대비)
-  const H2_Produced = SurplusPower * H2_ConversionEfficiency;
+  // SurplusPower는 총량이므로 일일 기준으로 변환 필요
+  const dailySurplusPower = ForecastSurplus > 0 ? (SurplusPower / ForecastSurplus) * 24 : SurplusPower;
+  const H2_Produced = dailySurplusPower * H2_ConversionEfficiency; // kg/day
   const hydrogen = H2_Produced * 10 / 1000; // kg → tCO₂ (회색 수소 1kg = 10kg CO₂)
   
   // 바이오차: 영구 제거
   let biochar = 0;
   if (BiomassAvailable) {
-    const powerBasedCapacity = (SurplusPower / powerAssistRequired) * 1000; // ton
-    const Biochar_Output = (powerBasedCapacity * Biochar_ConversionRate) / 100;
-    biochar = Biochar_Output * CarbonRemovalFactor;
+    // SurplusPower는 총량이므로 일일 기준으로 변환 필요
+    // 일일 잉여전력 = 총 잉여전력 ÷ 지속시간 × 24시간
+    // 레퍼런스: biochar.md - 전력 기반 처리 가능량 = 일일 잉여전력(kWh) ÷ 전력 보조 투입량(kWh/톤)
+    const powerBasedCapacity = dailySurplusPower / powerAssistRequired; // ton/day
+    const Biochar_Output = (powerBasedCapacity * Biochar_ConversionRate) / 100; // ton/day
+    biochar = Biochar_Output * CarbonRemovalFactor; // tCO₂/day
   }
   
   // 배터리: 탄소 영향 없음
@@ -181,7 +194,9 @@ export const optimizeDecision = (
     input.Biochar_ConversionRate,
     input.CarbonRemovalFactor,
     input.CarbonCreditPrice,
-    input.Biochar_OperatingCost
+    input.Biochar_OperatingCost,
+    50, // powerAssistRequired 기본값
+    input.ForecastSurplus // 일일 기준 변환용
   );
   const valueStorage = calculateStorageValue(
     input.SurplusPower,
@@ -204,7 +219,9 @@ export const optimizeDecision = (
     input.H2_ConversionEfficiency,
     input.BiomassAvailable,
     input.Biochar_ConversionRate,
-    input.CarbonRemovalFactor
+    input.CarbonRemovalFactor,
+    50, // powerAssistRequired 기본값
+    input.ForecastSurplus // 일일 기준 변환용
   );
   
   // 3단계: 탄소 가중치 적용하여 총 점수 계산
@@ -234,40 +251,55 @@ export const optimizeDecision = (
   const maxScore = Math.max(...validOptions.map(([_, score]) => score));
   const bestOption = validOptions.find(([_, score]) => score === maxScore)?.[0];
   
-  // 6단계: 분할 결정 (점수가 근접한 경우)
-  const threshold = maxScore * 0.95; // 5% 이내 차이
-  const closeOptions = validOptions.filter(
-    ([_, score]) => score >= threshold
-  );
-  
+  // 6단계: 점수 비율 기반 배분
+  // 모든 유효한 옵션의 점수 비율에 따라 배분 (가중 평균 방식)
   let decision: { sell: number; hydrogen: number; biochar: number; storage: number };
   const reason_codes: string[] = [];
   
-  if (closeOptions.length === 1) {
-    // 단일 선택
-    decision = { sell: 0, hydrogen: 0, biochar: 0, storage: 0 };
-    decision[bestOption as keyof typeof decision] = 1.0;
-    
-    if (bestOption === 'sell') reason_codes.push('HIGH_SMP');
-    if (bestOption === 'hydrogen') reason_codes.push('HIGH_H2_VALUE', 'H2_STORAGE_AVAILABLE');
-    if (bestOption === 'biochar') reason_codes.push('HIGH_CARBON_VALUE', 'BIOMASS_AVAILABLE');
-    if (bestOption === 'storage') reason_codes.push('HIGH_FUTURE_SMP', 'BATTERY_CAPACITY_AVAILABLE');
-  } else {
-    // 분할 결정 (2개 이상 점수 근접)
-    const totalScore = closeOptions.reduce((sum, [_, score]) => sum + score, 0);
-    decision = { sell: 0, hydrogen: 0, biochar: 0, storage: 0 };
-    
-    closeOptions.forEach(([option, score]) => {
-      const ratio = score / totalScore;
-      decision[option as keyof typeof decision] = Math.round(ratio * 100) / 100;
+  decision = { sell: 0, hydrogen: 0, biochar: 0, storage: 0 };
+  
+  // 모든 유효한 옵션의 총 점수 계산
+  const totalScore = validOptions.reduce((sum, [_, score]) => sum + Math.max(0, score), 0);
+  
+  if (totalScore > 0) {
+    // 각 옵션을 점수 비율에 따라 배분
+    validOptions.forEach(([option, score]) => {
+      if (score > 0) {
+        const ratio = score / totalScore;
+        // 최소 0.5% 이상인 경우만 배분 (너무 작은 비율은 제외)
+        if (ratio >= 0.005) {
+          decision[option as keyof typeof decision] = Math.round(ratio * 1000) / 1000;
+        }
+      }
     });
     
-    if (decision.hydrogen > 0 && decision.biochar > 0) {
-      reason_codes.push('BALANCED_OPTIMIZATION', 'HIGH_CARBON_VALUE');
+    // 합계를 1.0으로 정규화
+    const totalRatio = decision.sell + decision.hydrogen + decision.biochar + decision.storage;
+    if (totalRatio > 0) {
+      decision.sell = Math.round((decision.sell / totalRatio) * 1000) / 1000;
+      decision.hydrogen = Math.round((decision.hydrogen / totalRatio) * 1000) / 1000;
+      decision.biochar = Math.round((decision.biochar / totalRatio) * 1000) / 1000;
+      decision.storage = Math.round((decision.storage / totalRatio) * 1000) / 1000;
+    } else {
+      // 모든 비율이 0인 경우 최고 점수 옵션에 100% 할당
+      decision[bestOption as keyof typeof decision] = 1.0;
     }
-    if (input.SMP < 100) reason_codes.push('LOW_SMP');
-    if (input.BiomassAvailable) reason_codes.push('BIOMASS_AVAILABLE');
+  } else {
+    // 모든 점수가 0 이하인 경우 최고 점수 옵션에 100% 할당
+    decision[bestOption as keyof typeof decision] = 1.0;
   }
+  
+  // Reason codes 생성 (배분 비율에 따라)
+  if (decision.sell > 0.2) reason_codes.push('HIGH_SMP');
+  if (decision.hydrogen > 0.2) reason_codes.push('HIGH_H2_VALUE', 'H2_STORAGE_AVAILABLE');
+  if (decision.biochar > 0.2) reason_codes.push('HIGH_CARBON_VALUE', 'BIOMASS_AVAILABLE');
+  if (decision.storage > 0.2) reason_codes.push('HIGH_FUTURE_SMP', 'BATTERY_CAPACITY_AVAILABLE');
+  
+  if (decision.hydrogen > 0 && decision.biochar > 0 && decision.hydrogen + decision.biochar > 0.4) {
+    reason_codes.push('BALANCED_OPTIMIZATION');
+  }
+  if (input.SMP < 100) reason_codes.push('LOW_SMP');
+  if (input.BiomassAvailable) reason_codes.push('BIOMASS_AVAILABLE');
   
   return {
     decision,
