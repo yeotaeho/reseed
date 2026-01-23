@@ -14,22 +14,8 @@ sys.path.insert(0, str(project_root / "app" / "domain" / "re100"))
 from repository.re100_repository import RE100Repository
 from bases.re100_bases import get_db
 from enums.region_code import RegionCode
-from services.scheduler_service import EnergyDataScheduler
 
 logger = logging.getLogger(__name__)
-
-# 전역 스케줄러 인스턴스 (main.py에서 초기화)
-_scheduler: Optional[EnergyDataScheduler] = None
-
-def set_scheduler(scheduler_instance: EnergyDataScheduler):
-    """스케줄러 인스턴스 설정"""
-    global _scheduler
-    _scheduler = scheduler_instance
-
-def get_scheduler() -> Optional[EnergyDataScheduler]:
-    """스케줄러 인스턴스 가져오기"""
-    return _scheduler
-
 
 router = APIRouter(prefix="/api/v1/reports", tags=["renewable-energy"])
 
@@ -85,40 +71,6 @@ async def save_energy_report(
         error_trace = traceback.format_exc()
         logger.error(f"리포트 저장 실패: {str(e)}\n{error_trace}")
         raise HTTPException(status_code=500, detail=f"저장 실패: {str(e)}")
-
-@router.post("/energy/update")
-async def update_energy_data(
-    request: EnergyReportRequest
-):
-    """프론트엔드로부터 데이터 수신 및 스케줄러에 업데이트 (백엔드 스케줄러가 10분마다 저장)"""
-    try:
-        scheduler = get_scheduler()
-        if not scheduler:
-            logger.error("❌ 스케줄러가 초기화되지 않았습니다.")
-            raise HTTPException(status_code=500, detail="스케줄러가 초기화되지 않았습니다.")
-        
-        region_name = request.region_name or "서울"
-        
-        # 스케줄러의 최신 데이터 업데이트 (즉시 저장하지 않음)
-        scheduler.update_latest_data(
-            region_name=region_name,
-            surplus_power_mw=request.surplus_power_mw,
-            predicted_duration_hours=request.predicted_duration_hours,
-        )
-        
-        logger.info(f"📥 데이터 업데이트 완료 (스케줄러에 저장됨): region={region_name}, surplus={request.surplus_power_mw}MW, duration={request.predicted_duration_hours}h")
-        
-        return {
-            "success": True,
-            "message": "데이터가 스케줄러에 업데이트되었습니다. 백엔드가 10분마다 자동으로 저장합니다."
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"데이터 업데이트 실패: {str(e)}")
-        import traceback
-        logger.error(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"데이터 업데이트 실패: {str(e)}")
 
 @router.get("/energy")
 async def get_energy_reports(

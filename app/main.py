@@ -24,7 +24,7 @@ sys.path.insert(0, str(project_root / "app" / "domain" / "ai.seoeunjin.com"))
 
 # 도메인별 라우터와 스케줄러 import (경로 추가 후)
 from app.api.v1.report_router import router as report_router, set_scheduler as set_re100_scheduler
-from app.api.v1.h2_router import router as h2_router, set_scheduler as set_h2_scheduler
+from app.api.v1.h2_router import router as h2_router
 from app.api.v1.carbon_router import router as carbon_router, set_scheduler as set_carbon_scheduler
 from app.api.v1.surplus_router import router as surplus_router
 
@@ -157,10 +157,9 @@ async def lifespan(app: FastAPI):
     set_re100_scheduler(re100_scheduler)
     logger.info("  ✓ RE100 스케줄러 활성화 (10분 간격)")
     
-    # Green H2 스케줄러
+    # Green H2 스케줄러 (프론트 데이터 10분 저장 로직 제거, SMP CSV만 1시간 간격 다운로드)
     h2_scheduler.start()
-    set_h2_scheduler(h2_scheduler)
-    logger.info("  ✓ Green H2 스케줄러 활성화 (10분 간격)")
+    logger.info("  ✓ Green H2 스케줄러 활성화 (1시간 간격 SMP CSV 다운로드)")
     
     # Biochar 스케줄러
     carbon_scheduler.start()

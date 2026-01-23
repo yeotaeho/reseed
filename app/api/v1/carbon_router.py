@@ -29,22 +29,8 @@ for module_name in modules_to_remove:
 from repository.carbon_repository import CarbonRepository
 from bases.biochar_bases import get_db
 from enums.region_code import RegionCode
-from services.carbon_scheduler_service import CarbonDataScheduler
 
 logger = logging.getLogger(__name__)
-
-# 전역 스케줄러 인스턴스 (main.py에서 초기화)
-_scheduler: Optional[CarbonDataScheduler] = None
-
-def set_scheduler(scheduler_instance: CarbonDataScheduler):
-    """스케줄러 인스턴스 설정"""
-    global _scheduler
-    _scheduler = scheduler_instance
-
-def get_scheduler() -> Optional[CarbonDataScheduler]:
-    """스케줄러 인스턴스 가져오기"""
-    return _scheduler
-
 
 router = APIRouter(prefix="/api/v1/carbon", tags=["carbon-market"])
 
@@ -98,39 +84,6 @@ async def save_carbon_market_indicator(
         error_trace = traceback.format_exc()
         logger.error(f"지표 저장 실패: {str(e)}\n{error_trace}")
         raise HTTPException(status_code=500, detail=f"저장 실패: {str(e)}")
-
-@router.post("/market/update")
-async def update_carbon_market_data(
-    request: CarbonMarketRequest
-):
-    """프론트엔드로부터 데이터 수신 및 스케줄러에 업데이트 (백엔드 스케줄러가 10분마다 저장)"""
-    try:
-        scheduler = get_scheduler()
-        if not scheduler:
-            logger.error("❌ 스케줄러가 초기화되지 않았습니다.")
-            raise HTTPException(status_code=500, detail="스케줄러가 초기화되지 않았습니다.")
-        
-        region_name = request.region_name or "서울"
-        
-        # 스케줄러의 최신 데이터 업데이트 (즉시 저장하지 않음)
-        scheduler.update_latest_data(
-            region_name=region_name,
-            carbon_credit_price=request.carbon_credit_price,
-        )
-        
-        logger.info(f"📥 탄소 데이터 업데이트 완료 (스케줄러에 저장됨): region={region_name}, carbon_credit={request.carbon_credit_price}원/tCO2")
-        
-        return {
-            "success": True,
-            "message": "탄소 시장 데이터가 스케줄러에 업데이트되었습니다. 백엔드가 10분마다 자동으로 저장합니다."
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"탄소 데이터 업데이트 실패: {str(e)}")
-        import traceback
-        logger.error(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"데이터 업데이트 실패: {str(e)}")
 
 @router.get("/market")
 async def get_carbon_market_indicators(

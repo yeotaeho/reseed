@@ -4,6 +4,39 @@ from typing import Dict, Optional
 import logging
 from datetime import datetime
 
+# 모듈 레벨에서 import (scheduler_service.py와 동일한 패턴)
+try:
+    from repository.power_capacity_repository import PowerCapacityRepository
+    from repository.re100_repository import RE100Repository
+    from services.wind_calculator import WindCalculator
+    from services.solar_calculator import SolarCalculator
+    from services.kepco_api_service import KepcoAPIService
+    from enums.region_code import RegionCode
+except ImportError:
+    # 상대 import 시도
+    try:
+        from ..repository.power_capacity_repository import PowerCapacityRepository
+        from ..repository.re100_repository import RE100Repository
+        from ..services.wind_calculator import WindCalculator
+        from ..services.solar_calculator import SolarCalculator
+        from ..services.kepco_api_service import KepcoAPIService
+        from ..enums.region_code import RegionCode
+    except ImportError:
+        # 절대 경로로 import 시도
+        import sys
+        from pathlib import Path
+        
+        current_dir = Path(__file__).parent.parent
+        if str(current_dir) not in sys.path:
+            sys.path.insert(0, str(current_dir))
+        
+        from repository.power_capacity_repository import PowerCapacityRepository
+        from repository.re100_repository import RE100Repository
+        from services.wind_calculator import WindCalculator
+        from services.solar_calculator import SolarCalculator
+        from services.kepco_api_service import KepcoAPIService
+        from enums.region_code import RegionCode
+
 logger = logging.getLogger(__name__)
 
 class SurplusService:
@@ -11,22 +44,6 @@ class SurplusService:
     
     def __init__(self, db: Session):
         self.db = db
-        
-        # Repository 및 Calculator import
-        try:
-            from ..repository.power_capacity_repository import PowerCapacityRepository
-            from ..repository.re100_repository import RE100Repository
-            from ..services.wind_calculator import WindCalculator
-            from ..services.solar_calculator import SolarCalculator
-            from ..services.kepco_api_service import KepcoAPIService
-            from ..enums.region_code import RegionCode
-        except ImportError:
-            from repository.power_capacity_repository import PowerCapacityRepository
-            from repository.re100_repository import RE100Repository
-            from services.wind_calculator import WindCalculator
-            from services.solar_calculator import SolarCalculator
-            from services.kepco_api_service import KepcoAPIService
-            from enums.region_code import RegionCode
         
         self.capacity_repo = PowerCapacityRepository(db)
         self.re100_repo = RE100Repository(db)
@@ -116,14 +133,23 @@ class SurplusService:
         
         # 5. DB에 저장
         saved_report_id = None
-        if save_to_db and actual_surplus > 0:
+        if save_to_db:
             try:
                 region_code = self.region_code_enum.from_region_name(region)
                 
                 report = self.re100_repo.create_report(
+                    region=region,
                     region_code=region_code,
+                    energy_type="wind",
+                    installed_capacity_mw=installed_capacity,
+                    expected_generation_mw=expected_generation,
+                    current_demand_mw=current_demand,
+                    demand_source=demand_source,
+                    surplus_mw=actual_surplus,
                     surplus_power_mw=actual_surplus,
-                    surplus_duration_hours=duration_hours
+                    surplus_duration_hours=duration_hours,
+                    is_curtailment_risk=actual_surplus > 0,
+                    efficiency=round(generation_result['efficiency'] * 100, 1)
                 )
                 
                 saved_report_id = report.id
@@ -148,7 +174,7 @@ class SurplusService:
             "surplus_mw": round(actual_surplus, 2),
             "surplus_duration_hours": duration_hours,
             "is_curtailment_risk": actual_surplus > 0,
-            "saved_to_db": save_to_db and actual_surplus > 0,
+            "saved_to_db": save_to_db,
             "report_id": saved_report_id,
             "timestamp": datetime.now().isoformat()
         }
@@ -241,14 +267,23 @@ class SurplusService:
         
         # 5. DB에 저장
         saved_report_id = None
-        if save_to_db and actual_surplus > 0:
+        if save_to_db:
             try:
                 region_code = self.region_code_enum.from_region_name(region)
                 
                 report = self.re100_repo.create_report(
+                    region=region,
                     region_code=region_code,
+                    energy_type="solar",
+                    installed_capacity_mw=installed_capacity,
+                    expected_generation_mw=expected_generation,
+                    current_demand_mw=current_demand,
+                    demand_source=demand_source,
+                    surplus_mw=actual_surplus,
                     surplus_power_mw=actual_surplus,
-                    surplus_duration_hours=duration_hours
+                    surplus_duration_hours=duration_hours,
+                    is_curtailment_risk=actual_surplus > 0,
+                    efficiency=round(generation_result['efficiency'] * 100, 1)
                 )
                 
                 saved_report_id = report.id
@@ -275,7 +310,124 @@ class SurplusService:
             "surplus_mw": round(actual_surplus, 2),
             "surplus_duration_hours": round(duration_hours, 2),
             "is_curtailment_risk": actual_surplus > 0,
-            "saved_to_db": save_to_db and actual_surplus > 0,
+            "saved_to_db": save_to_db,
+            "report_id": saved_report_id,
+            "timestamp": datetime.now().isoformat()
+        }
+    
+    def calculate_combined_surplus(
+        self,
+        region: str,
+        wind_speed: float,
+        irradiance: float,
+        current_demand: Optional[float] = None,
+        cloud_cover: float = 0.0,
+        save_to_db: bool = True,
+        use_realtime_demand: bool = True
+    ) -> Dict:
+        """
+        풍력과 태양광의 합산 잉여 전력 계산 및 저장
+        
+        Args:
+            region: 지역명 (예: '경기도 안산시')
+            wind_speed: 풍속 (m/s)
+            irradiance: 일사량 (W/m²)
+            current_demand: 현재 지역 전력 수요 (MW). None이면 실시간 조회
+            cloud_cover: 구름량 (0.0 ~ 1.0)
+            save_to_db: DB에 저장할지 여부
+            use_realtime_demand: 실시간 전력 수요 사용 여부 (기본값: True)
+        
+        Returns:
+            합산된 계산 결과 딕셔너리
+        """
+        # 1. 풍력과 태양광 각각 계산 (개별 저장은 하지 않음)
+        wind_result = self.calculate_wind_surplus(
+            region, wind_speed, current_demand, 
+            save_to_db=False, use_realtime_demand=use_realtime_demand
+        )
+        
+        solar_result = self.calculate_solar_surplus(
+            region, irradiance, current_demand, cloud_cover,
+            save_to_db=False, use_realtime_demand=use_realtime_demand
+        )
+        
+        # 에러 체크
+        if "error" in wind_result or "error" in solar_result:
+            errors = []
+            if "error" in wind_result:
+                errors.append(f"풍력: {wind_result['error']}")
+            if "error" in solar_result:
+                errors.append(f"태양광: {solar_result['error']}")
+            return {
+                "error": "; ".join(errors),
+                "region": region
+            }
+        
+        # 2. 합산 계산
+        wind_installed = wind_result.get("installed_capacity_mw", 0)
+        solar_installed = solar_result.get("installed_capacity_mw", 0)
+        total_installed_capacity = wind_installed + solar_installed
+        
+        wind_generation = wind_result.get("expected_generation_mw", 0)
+        solar_generation = solar_result.get("expected_generation_mw", 0)
+        total_expected_generation = wind_generation + solar_generation
+        
+        # 전력 수요는 한 번만 조회 (둘 다 같은 값 사용)
+        current_demand_value = wind_result.get("current_demand_mw", 0)
+        demand_source = wind_result.get("demand_source", "realtime_api")
+        
+        # 합산 잉여 전력
+        total_surplus = total_expected_generation - current_demand_value
+        actual_total_surplus = max(0, total_surplus)
+        
+        # 지속 시간은 더 긴 쪽을 사용
+        wind_duration = wind_result.get("surplus_duration_hours", 0)
+        solar_duration = solar_result.get("surplus_duration_hours", 0)
+        duration_hours = max(wind_duration, solar_duration)
+        
+        # 3. DB에 저장 (합산 결과)
+        saved_report_id = None
+        if save_to_db:
+            try:
+                region_code = self.region_code_enum.from_region_name(region)
+                
+                report = self.re100_repo.create_report(
+                    region=region,
+                    region_code=region_code,
+                    energy_type="combined",  # 합산 타입
+                    installed_capacity_mw=total_installed_capacity,
+                    expected_generation_mw=total_expected_generation,
+                    current_demand_mw=current_demand_value,
+                    demand_source=demand_source,
+                    surplus_mw=actual_total_surplus,
+                    surplus_power_mw=actual_total_surplus,
+                    surplus_duration_hours=duration_hours,
+                    is_curtailment_risk=actual_total_surplus > 0,
+                    efficiency=None  # 합산 효율은 의미 없음
+                )
+                
+                saved_report_id = report.id
+                logger.info(
+                    f"✅ 합산 잉여전력 DB 저장 완료: "
+                    f"ID={report.id}, region={region}, "
+                    f"total_surplus={actual_total_surplus}MW, "
+                    f"wind={wind_generation}MW, solar={solar_generation}MW"
+                )
+            except Exception as e:
+                logger.error(f"❌ DB 저장 실패: {str(e)}")
+        
+        # 4. 결과 반환
+        return {
+            "region": region,
+            "energy_type": "combined",
+            "installed_capacity_mw": round(total_installed_capacity, 2),
+            "expected_generation_mw": round(total_expected_generation, 2),
+            "current_demand_mw": round(current_demand_value, 2),
+            "demand_source": demand_source,
+            "surplus_mw": round(actual_total_surplus, 2),
+            "surplus_duration_hours": round(duration_hours, 2),
+            "is_curtailment_risk": actual_total_surplus > 0,
+            "saved_to_db": save_to_db and actual_total_surplus > 0,
             "report_id": saved_report_id,
             "timestamp": datetime.now().isoformat()
         }

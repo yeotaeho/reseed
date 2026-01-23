@@ -8,24 +8,28 @@ from pathlib import Path
 
 # re100 도메인 경로 추가
 project_root = Path(__file__).parent.parent.parent.parent
-sys.path.insert(0, str(project_root / "app" / "domain" / "re100"))
+re100_domain = str(project_root / "app" / "domain" / "re100")
+# re100_domain을 sys.path의 맨 앞에 추가 (Python 3.13 호환성)
+if re100_domain in sys.path:
+    sys.path.remove(re100_domain)
+sys.path.insert(0, re100_domain)
+
+# Python 3.13 호환성: 다른 도메인에서 로드된 모듈 제거
+# re100 도메인의 모든 모듈을 다시 로드하기 위해 캐시 제거
+modules_to_remove = []
+for module_name in list(sys.modules.keys()):
+    if module_name in ['repository', 'models', 'bases', 'enums', 'services']:
+        modules_to_remove.append(module_name)
+    elif any(module_name.startswith(prefix + '.') for prefix in ['repository', 'models', 'bases', 'enums', 'services']):
+        modules_to_remove.append(module_name)
+for module_name in modules_to_remove:
+    del sys.modules[module_name]
+
+from bases.re100_bases import get_db
+from services.surplus_service import SurplusService
+from repository.power_capacity_repository import PowerCapacityRepository
 
 router = APIRouter(prefix="/api/v1/surplus", tags=["surplus"])
-
-# Lazy import helper
-def get_db():
-    """DB 세션 생성"""
-    # worker thread에서도 경로 확인
-    re100_path = str(project_root / "app" / "domain" / "re100")
-    if re100_path not in sys.path:
-        sys.path.insert(0, re100_path)
-    
-    from bases.re100_bases import SessionLocal
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 # 응답 모델
 class SurplusResponse(BaseModel):
@@ -40,6 +44,21 @@ class SurplusResponse(BaseModel):
     surplus_duration_hours: float
     is_curtailment_risk: bool
     efficiency: Optional[float] = None
+    saved_to_db: bool
+    report_id: Optional[int] = None
+    timestamp: str
+
+class CombinedSurplusResponse(BaseModel):
+    """합산 잉여 전력 계산 응답"""
+    region: str
+    energy_type: str
+    installed_capacity_mw: float
+    expected_generation_mw: float
+    current_demand_mw: float
+    demand_source: Optional[str] = None
+    surplus_mw: float
+    surplus_duration_hours: float
+    is_curtailment_risk: bool
     saved_to_db: bool
     report_id: Optional[int] = None
     timestamp: str
@@ -74,7 +93,6 @@ def calculate_wind_surplus(
     db: Session = Depends(get_db)
 ):
     """풍력 발전 잉여 전력 계산"""
-    from services.surplus_service import SurplusService
     service = SurplusService(db)
     result = service.calculate_wind_surplus(
         region_name,
@@ -116,7 +134,6 @@ def calculate_solar_surplus(
     db: Session = Depends(get_db)
 ):
     """태양광 발전 잉여 전력 계산"""
-    from services.surplus_service import SurplusService
     service = SurplusService(db)
     result = service.calculate_solar_surplus(
         region_name,
@@ -139,8 +156,6 @@ def calculate_solar_surplus(
 )
 def get_wind_regions(db: Session = Depends(get_db)):
     """풍력 설비가 있는 지역 목록"""
-    from repository.power_capacity_repository import PowerCapacityRepository
-    
     repo = PowerCapacityRepository(db)
     regions = repo.get_all_wind_regions()
     
@@ -156,8 +171,6 @@ def get_wind_regions(db: Session = Depends(get_db)):
 )
 def get_solar_regions(db: Session = Depends(get_db)):
     """태양광 설비가 있는 지역 목록"""
-    from repository.power_capacity_repository import PowerCapacityRepository
-    
     repo = PowerCapacityRepository(db)
     regions = repo.get_all_solar_regions()
     
@@ -165,4 +178,50 @@ def get_solar_regions(db: Session = Depends(get_db)):
         "total_count": len(regions),
         "regions": sorted(regions)
     }
+
+@router.get(
+    "/combined/{region_name}",
+    response_model=CombinedSurplusResponse,
+    summary="풍력+태양광 합산 잉여 전력 계산",
+    description="""
+    풍력과 태양광 발전소의 합산 예상 발전량과 잉여 전력을 계산합니다.
+    
+    - **region_name**: 세부지역명 (예: '경기도 안산시')
+    - **wind_speed**: 현재 풍속 (m/s)
+    - **irradiance**: 일사량 (W/m²)
+    - **current_demand**: 현재 지역 전력 수요 (MW, 선택사항). 제공하지 않으면 한국전력거래소 API에서 실시간 조회
+    - **cloud_cover**: 구름량 (0.0 = 맑음, 1.0 = 완전 흐림)
+    - **use_realtime_demand**: 실시간 전력 수요 사용 여부 (기본값: true)
+    - **save_to_db**: energy_status 테이블에 저장 여부 (기본값: true)
+    
+    계산된 합산 잉여 전력이 0보다 크면 energy_status 테이블에 자동 저장됩니다.
+    응답에는 풍력과 태양광의 상세 정보도 포함됩니다.
+    """
+)
+def calculate_combined_surplus(
+    region_name: str,
+    wind_speed: float = Query(..., description="풍속 (m/s)", ge=0, le=50),
+    irradiance: float = Query(..., description="일사량 (W/m²)", ge=0, le=1500),
+    current_demand: Optional[float] = Query(None, description="현재 전력 수요 (MW, 선택사항)", ge=0),
+    cloud_cover: float = Query(0.0, description="구름량 (0.0~1.0)", ge=0, le=1),
+    use_realtime_demand: bool = Query(True, description="실시간 전력 수요 사용 여부"),
+    save_to_db: bool = Query(True, description="DB 저장 여부"),
+    db: Session = Depends(get_db)
+):
+    """풍력과 태양광 합산 잉여 전력 계산"""
+    service = SurplusService(db)
+    result = service.calculate_combined_surplus(
+        region_name,
+        wind_speed,
+        irradiance,
+        current_demand=current_demand,
+        cloud_cover=cloud_cover,
+        save_to_db=save_to_db,
+        use_realtime_demand=use_realtime_demand
+    )
+    
+    if "error" in result:
+        raise HTTPException(status_code=404, detail=result["error"])
+    
+    return result
 

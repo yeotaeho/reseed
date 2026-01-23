@@ -29,22 +29,8 @@ for module_name in modules_to_remove:
 from repository.h2_repository import H2Repository
 from bases.greenh2_bases import get_db
 from enums.region_code import RegionCode
-from services.h2_scheduler_service import H2DataScheduler
 
 logger = logging.getLogger(__name__)
-
-# 전역 스케줄러 인스턴스 (main.py에서 초기화)
-_scheduler: Optional[H2DataScheduler] = None
-
-def set_scheduler(scheduler_instance: H2DataScheduler):
-    """스케줄러 인스턴스 설정"""
-    global _scheduler
-    _scheduler = scheduler_instance
-
-def get_scheduler() -> Optional[H2DataScheduler]:
-    """스케줄러 인스턴스 가져오기"""
-    return _scheduler
-
 
 router = APIRouter(prefix="/api/v1/h2", tags=["hydrogen-market"])
 
@@ -52,8 +38,17 @@ router = APIRouter(prefix="/api/v1/h2", tags=["hydrogen-market"])
 class H2MarketRequest(BaseModel):
     region_name: Optional[str] = None
     region_code: Optional[str] = None
-    smp_price: float  # 원/kWh
-    h2_price: float  # 원/kg
+    smp_price: Optional[float] = None  # 원/kWh
+    h2_price: Optional[float] = None  # 원/kg
+    # 새로운 필드들
+    system_limit_mw: Optional[float] = None  # 시스템 한계 용량 (MW)
+    kg_per_mwh: Optional[float] = None  # MWh당 수소 생산량 (kg/MWh)
+    efficiency_pct: Optional[float] = None  # 효율 (%)
+    is_available: Optional[bool] = None  # 사용 가능 여부
+    storage_limit: Optional[float] = None  # 저장 한계 (kg)
+    current_storage_kg: Optional[float] = None  # 현재 저장량 (kg)
+    h2_sale_price: Optional[float] = None  # 수소 판매가 (원/kg)
+    grid_buy_price: Optional[float] = None  # 전력 구매가 (원/kWh)
 
 # 응답 스키마
 class H2MarketResponse(BaseModel):
@@ -87,6 +82,14 @@ async def save_h2_market_indicator(
             region_code=region_code,
             smp_price=request.smp_price,
             h2_price=request.h2_price,
+            system_limit_mw=request.system_limit_mw,
+            kg_per_mwh=request.kg_per_mwh,
+            efficiency_pct=request.efficiency_pct,
+            is_available=request.is_available,
+            storage_limit=request.storage_limit,
+            current_storage_kg=request.current_storage_kg,
+            h2_sale_price=request.h2_sale_price,
+            grid_buy_price=request.grid_buy_price,
         )
         
         logger.info(f"지표 저장 성공: ID={indicator.id}")
@@ -100,40 +103,6 @@ async def save_h2_market_indicator(
         error_trace = traceback.format_exc()
         logger.error(f"지표 저장 실패: {str(e)}\n{error_trace}")
         raise HTTPException(status_code=500, detail=f"저장 실패: {str(e)}")
-
-@router.post("/market/update")
-async def update_h2_market_data(
-    request: H2MarketRequest
-):
-    """프론트엔드로부터 데이터 수신 및 스케줄러에 업데이트 (백엔드 스케줄러가 10분마다 저장)"""
-    try:
-        scheduler = get_scheduler()
-        if not scheduler:
-            logger.error("❌ 스케줄러가 초기화되지 않았습니다.")
-            raise HTTPException(status_code=500, detail="스케줄러가 초기화되지 않았습니다.")
-        
-        region_name = request.region_name or "서울"
-        
-        # 스케줄러의 최신 데이터 업데이트 (즉시 저장하지 않음)
-        scheduler.update_latest_data(
-            region_name=region_name,
-            smp_price=request.smp_price,
-            h2_price=request.h2_price,
-        )
-        
-        logger.info(f"📥 수소 데이터 업데이트 완료 (스케줄러에 저장됨): region={region_name}, smp={request.smp_price}원/kWh, h2={request.h2_price}원/kg")
-        
-        return {
-            "success": True,
-            "message": "수소 시장 데이터가 스케줄러에 업데이트되었습니다. 백엔드가 10분마다 자동으로 저장합니다."
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"수소 데이터 업데이트 실패: {str(e)}")
-        import traceback
-        logger.error(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"데이터 업데이트 실패: {str(e)}")
 
 @router.get("/market")
 async def get_h2_market_indicators(

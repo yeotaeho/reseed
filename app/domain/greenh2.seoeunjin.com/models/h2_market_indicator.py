@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Float, DateTime, String
+from sqlalchemy import Column, Integer, Float, DateTime, String, Boolean
 
 # Base import (여러 방법 시도)
 try:
@@ -24,12 +24,25 @@ except ImportError:
             raise ImportError(f"greenh2_bases.py를 찾을 수 없습니다: {bases_path}")
 
 class H2MarketIndicator(Base):
-    """수소 시장 지표 모델 (테이블은 이미 NeonDB에 생성됨)"""
+    """수소 시장 지표 모델 (확장된 스키마)"""
     __tablename__ = "h2_market_indicators"
     
+    # 기본 필드
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)  # serial
     timestamp = Column(DateTime, nullable=False)  # timestamp
-    region_code = Column(String(10), nullable=False)  # varchar(10)
-    smp_price = Column(Float, nullable=False)  # numeric (계통한계가격 원/kWh)
-    h2_price = Column(Float, nullable=False)  # numeric (수소 판매가 원/kg)
+    region_code = Column(String(10), nullable=True)  # varchar(10)
+    
+    # 기존 가격 정보
+    smp_price = Column(Float, nullable=True)  # numeric (계통한계가격 원/kWh)
+    h2_price = Column(Float, nullable=True)  # numeric (수소 판매가 원/kg)
+    
+    # 새로운 필드들
+    system_limit_mw = Column(Float, nullable=True)  # 시스템 한계 용량 (MW)
+    kg_per_mwh = Column(Float, nullable=True)  # MWh당 수소 생산량 (kg/MWh)
+    efficiency_pct = Column(Float, nullable=True)  # 효율 (%)
+    is_available = Column(Boolean, nullable=True)  # 사용 가능 여부
+    storage_limit = Column(Float, nullable=True)  # 저장 한계 (kg)
+    current_storage_kg = Column(Float, nullable=True)  # 현재 저장량 (kg)
+    h2_sale_price = Column(Float, nullable=True)  # 수소 판매가 (원/kg)
+    grid_buy_price = Column(Float, nullable=True)  # 전력 구매가 (원/kWh)
 

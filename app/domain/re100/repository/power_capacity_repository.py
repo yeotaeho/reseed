@@ -100,9 +100,25 @@ class PowerCapacityRepository:
         try:
             from models.wind_power import WindPower
         except ImportError:
-            from ..models.wind_power import WindPower
+            try:
+                from ..models.wind_power import WindPower
+            except ImportError:
+                import sys
+                from pathlib import Path
+                import importlib.util
+                
+                current_dir = Path(__file__).parent.parent
+                model_path = current_dir / "models" / "wind_power.py"
+                
+                if model_path.exists():
+                    spec = importlib.util.spec_from_file_location("wind_power", model_path)
+                    model_module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(model_module)
+                    WindPower = model_module.WindPower
+                else:
+                    raise ImportError(f"wind_power.py를 찾을 수 없습니다: {model_path}")
         
-        results = self.db.query(WindPower.region).all()
+        results = self.db.query(WindPower.region).distinct().all()
         return [r[0] for r in results]
     
     def get_all_solar_regions(self) -> List[str]:
@@ -110,8 +126,24 @@ class PowerCapacityRepository:
         try:
             from models.solar_power import SolarPower
         except ImportError:
-            from ..models.solar_power import SolarPower
+            try:
+                from ..models.solar_power import SolarPower
+            except ImportError:
+                import sys
+                from pathlib import Path
+                import importlib.util
+                
+                current_dir = Path(__file__).parent.parent
+                model_path = current_dir / "models" / "solar_power.py"
+                
+                if model_path.exists():
+                    spec = importlib.util.spec_from_file_location("solar_power", model_path)
+                    model_module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(model_module)
+                    SolarPower = model_module.SolarPower
+                else:
+                    raise ImportError(f"solar_power.py를 찾을 수 없습니다: {model_path}")
         
-        results = self.db.query(SolarPower.region).all()
+        results = self.db.query(SolarPower.region).distinct().all()
         return [r[0] for r in results]
 

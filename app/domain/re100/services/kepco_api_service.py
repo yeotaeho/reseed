@@ -228,8 +228,14 @@ class KepcoAPIService:
             
             # 전력 수요 필드명 확인 (API 문서에 따라 다를 수 있음)
             # 한국전력거래소 API의 가능한 필드명들
+            # 실제 API 응답 필드: currPwrTot (현재 전력 총량), forecastLoad (예측 부하)
             demand_mw = None
             possible_fields = [
+                # 한국전력거래소 API 실제 필드명 (우선순위 높음)
+                'currPwrTot',  # 현재 전력 총량 (실제 전력 수요)
+                'forecastLoad',  # 예측 부하
+                'suppAbility',  # 공급 능력
+                # 일반적인 필드명
                 'demand', 'demand_mw', 'demandValue', 'demandValueMW',
                 '전력수요', '수요전력', 'FORECAST_DEMAND', 'CURRENT_DEMAND',
                 '현재수요', '현재부하', 'load', 'currentLoad'
@@ -245,22 +251,32 @@ class KepcoAPIService:
                         continue
             
             if demand_mw is None:
-                # 필드명을 찾지 못한 경우, 모든 숫자 필드 중 가장 큰 값 사용
+                # 필드명을 찾지 못한 경우, 날짜/시간 필드를 제외하고 분석
                 logger.warning("전력 수요 필드를 찾지 못했습니다. 응답 데이터를 분석합니다.")
                 logger.debug(f"응답 데이터 필드: {list(data.keys())}")
                 
+                # 날짜/시간 필드 제외 (baseDatetime 등)
+                excluded_fields = ['baseDatetime', 'datetime', 'date', 'time', 'timestamp']
+                
                 numeric_values = []
                 for k, v in data.items():
+                    # 날짜/시간 필드 제외
+                    if any(excluded in k.lower() for excluded in excluded_fields):
+                        continue
+                    
                     try:
                         num_val = float(v)
-                        if num_val > 1000:  # 전력 수요는 보통 1000MW 이상
-                            numeric_values.append(num_val)
+                        # 전력 수요는 보통 10,000MW ~ 100,000MW 범위
+                        # 날짜/시간 값(예: 20260123142000)은 훨씬 크므로 제외
+                        if 1000 <= num_val <= 200000:  # 합리적인 전력 수요 범위
+                            numeric_values.append((k, num_val))
                     except (ValueError, TypeError):
                         continue
                 
                 if numeric_values:
-                    demand_mw = max(numeric_values)
-                    logger.info(f"응답 데이터에서 추정된 전력 수요: {demand_mw:.2f} MW")
+                    # 가장 큰 값 사용 (일반적으로 전력 수요가 가장 큰 값)
+                    field_name, demand_mw = max(numeric_values, key=lambda x: x[1])
+                    logger.info(f"응답 데이터에서 추정된 전력 수요: {field_name} = {demand_mw:.2f} MW")
                 else:
                     raise ValueError("전력 수요 값을 추출할 수 없습니다.")
             
