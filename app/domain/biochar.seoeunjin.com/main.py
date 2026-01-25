@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
     # 서버 시작 시 스케줄러 시작
     scheduler.start()
     set_scheduler(scheduler)  # API 라우터에 스케줄러 전달
-    logger.info("🚀 바이오차 API 서버 시작 - 백엔드 스케줄러 활성화 (10분 간격 자동 저장)")
+    logger.info("🚀 바이오차 API 서버 시작 - 백엔드 스케줄러 활성화 (1일 1회 탄소배출권 시세 조회)")
     
     yield
     

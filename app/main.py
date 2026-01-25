@@ -22,11 +22,12 @@ sys.path.insert(0, str(project_root / "app" / "domain" / "greenh2.seoeunjin.com"
 sys.path.insert(0, str(project_root / "app" / "domain" / "biochar.seoeunjin.com"))
 sys.path.insert(0, str(project_root / "app" / "domain" / "ai.seoeunjin.com"))
 
-# 도메인별 라우터와 스케줄러 import (경로 추가 후)
-from app.api.v1.report_router import router as report_router, set_scheduler as set_re100_scheduler
+# 도메인별 라우터 import (경로 추가 후)
+from app.api.v1.report_router import router as report_router
 from app.api.v1.h2_router import router as h2_router
-from app.api.v1.carbon_router import router as carbon_router, set_scheduler as set_carbon_scheduler
+from app.api.v1.carbon_router import router as carbon_router
 from app.api.v1.surplus_router import router as surplus_router
+from app.api.v1.optimization_router import router as optimization_router
 
 # 도메인별 스케줄러 import (각 도메인 경로를 다시 sys.path 맨 앞에 추가하여 import)
 re100_domain = str(project_root / "app" / "domain" / "re100")
@@ -154,16 +155,14 @@ async def lifespan(app: FastAPI):
     
     # RE100 스케줄러
     re100_scheduler.start()
-    set_re100_scheduler(re100_scheduler)
     logger.info("  ✓ RE100 스케줄러 활성화 (10분 간격)")
     
-    # Green H2 스케줄러 (프론트 데이터 10분 저장 로직 제거, SMP CSV만 1시간 간격 다운로드)
+    # Green H2 스케줄러 (5분 간격 수소 가격 크롤링, 1시간 간격 SMP API 호출)
     h2_scheduler.start()
-    logger.info("  ✓ Green H2 스케줄러 활성화 (1시간 간격 SMP CSV 다운로드)")
+    logger.info("  ✓ Green H2 스케줄러 활성화 (5분 간격 수소 가격 크롤링, 1시간 간격 SMP API 호출)")
     
     # Biochar 스케줄러
     carbon_scheduler.start()
-    set_carbon_scheduler(carbon_scheduler)
     logger.info("  ✓ Biochar 스케줄러 활성화 (10분 간격)")
     
     logger.info("✅ 모든 서비스 준비 완료")
@@ -202,6 +201,7 @@ app.include_router(report_router)  # /api/v1/reports
 app.include_router(h2_router)      # /api/v1/h2
 app.include_router(carbon_router)  # /api/v1/carbon
 app.include_router(surplus_router) # /api/v1/surplus
+app.include_router(optimization_router)  # /api/v1/optimization
 
 @app.get("/")
 async def root():
@@ -213,6 +213,7 @@ async def root():
             "green_h2": "/api/v1/h2",
             "biochar": "/api/v1/carbon",
             "surplus_calculator": "/api/v1/surplus",
+            "optimization": "/api/v1/optimization",
         },
         "docs": "/docs"
     }

@@ -24,25 +24,18 @@ except ImportError:
             raise ImportError(f"greenh2_bases.py를 찾을 수 없습니다: {bases_path}")
 
 class H2MarketIndicator(Base):
-    """수소 시장 지표 모델 (확장된 스키마)"""
+    """수소 시장 지표 - 시계열 데이터 (매 시간 변하는 시장 가격 및 환경 데이터)"""
     __tablename__ = "h2_market_indicators"
     
     # 기본 필드
-    id = Column(Integer, primary_key=True, index=True, autoincrement=True)  # serial
-    timestamp = Column(DateTime, nullable=False)  # timestamp
-    region_code = Column(String(10), nullable=True)  # varchar(10)
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    timestamp = Column(DateTime, nullable=False, index=True)
+    region_code = Column(String(10), nullable=True)
     
-    # 기존 가격 정보
-    smp_price = Column(Float, nullable=True)  # numeric (계통한계가격 원/kWh)
-    h2_price = Column(Float, nullable=True)  # numeric (수소 판매가 원/kg)
+    # 외부에서 가져오는 시장 가격 (API/크롤링)
+    smp_price = Column(Float, nullable=True)  # 계통한계가격 (원/kWh)
+    h2_price = Column(Float, nullable=True)  # 수소 판매가격 (원/kg)
     
-    # 새로운 필드들
-    system_limit_mw = Column(Float, nullable=True)  # 시스템 한계 용량 (MW)
-    kg_per_mwh = Column(Float, nullable=True)  # MWh당 수소 생산량 (kg/MWh)
-    efficiency_pct = Column(Float, nullable=True)  # 효율 (%)
-    is_available = Column(Boolean, nullable=True)  # 사용 가능 여부
-    storage_limit = Column(Float, nullable=True)  # 저장 한계 (kg)
-    current_storage_kg = Column(Float, nullable=True)  # 현재 저장량 (kg)
-    h2_sale_price = Column(Float, nullable=True)  # 수소 판매가 (원/kg)
-    grid_buy_price = Column(Float, nullable=True)  # 전력 구매가 (원/kWh)
+    # 외부에서 가져오는 환경 데이터
+    surplus_mw = Column(Float, nullable=True)  # 잉여전력 (MW) - CSV 또는 실시간 API
 

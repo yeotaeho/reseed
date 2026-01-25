@@ -92,30 +92,51 @@ def create_tables():
     순환 참조를 피하기 위해 모델이 모두 import된 후에 호출해야 함
     """
     try:
-        # 모델 import (순환 참조 방지를 위해 함수 내부에서 import)
-        # 여러 방법으로 import 시도
-        try:
-            from models.h2_market_indicator import H2MarketIndicator
-        except ImportError:
-            # 상대 import 시도
+        # 모든 모델 import (순환 참조 방지를 위해 함수 내부에서 import)
+        models_to_import = [
+            ("h2_market_indicator", "H2MarketIndicator"),
+            ("h2_system_config", "H2SystemConfig"),
+        ]
+        
+        imported_models = []
+        
+        for model_file, model_class_name in models_to_import:
             try:
-                from ..models.h2_market_indicator import H2MarketIndicator
+                # 1. 직접 import 시도
+                exec(f"from models.{model_file} import {model_class_name}")
+                imported_models.append(eval(model_class_name))
+                logger.info(f"✅ {model_class_name} import 성공 (직접)")
             except ImportError:
-                # 직접 경로로 import
-                import sys
-                from pathlib import Path
-                import importlib.util
-                
-                current_dir = Path(__file__).parent.parent
-                model_path = current_dir / "models" / "h2_market_indicator.py"
-                
-                if model_path.exists():
-                    spec = importlib.util.spec_from_file_location("h2_market_indicator", model_path)
-                    model_module = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(model_module)
-                    H2MarketIndicator = model_module.H2MarketIndicator
-                else:
-                    raise ImportError(f"h2_market_indicator.py를 찾을 수 없습니다: {model_path}")
+                # 2. 상대 import 시도
+                try:
+                    exec(f"from ..models.{model_file} import {model_class_name}")
+                    imported_models.append(eval(model_class_name))
+                    logger.info(f"✅ {model_class_name} import 성공 (상대)")
+                except ImportError:
+                    # 3. 직접 경로로 import
+                    import sys
+                    from pathlib import Path
+                    import importlib.util
+                    
+                    current_dir = Path(__file__).parent.parent
+                    model_path = current_dir / "models" / f"{model_file}.py"
+                    
+                    if model_path.exists():
+                        spec = importlib.util.spec_from_file_location(model_file, model_path)
+                        model_module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(model_module)
+                        model_class = getattr(model_module, model_class_name)
+                        imported_models.append(model_class)
+                        logger.info(f"✅ {model_class_name} import 성공 (절대경로)")
+                    else:
+                        logger.warning(f"⚠️ {model_file}.py를 찾을 수 없습니다: {model_path}")
+                        continue
+        
+        if not imported_models:
+            raise ImportError("모든 모델 import에 실패했습니다.")
+        
+        # 첫 번째 모델을 변수에 할당 (디버깅 로그용)
+        H2MarketIndicator = imported_models[0]
         
         # 모델이 올바른 Base를 사용하는지 확인
         model_base = H2MarketIndicator.__class__.__bases__[0] if H2MarketIndicator.__class__.__bases__ else None
@@ -126,25 +147,27 @@ def create_tables():
         # Base.metadata에 테이블이 등록되었는지 확인
         logger.info(f"Base.metadata.tables (모델 import 후): {list(Base.metadata.tables.keys())}")
         
-        # 모델이 다른 Base를 사용하는 경우, 현재 Base.metadata에 명시적으로 등록
-        if hasattr(H2MarketIndicator, '__table__'):
-            # 테이블이 이미 생성되어 있지만 Base.metadata에 등록되지 않은 경우
-            if 'h2_market_indicators' not in Base.metadata.tables:
-                logger.warning("Base.metadata에 테이블이 등록되지 않았습니다. 명시적으로 등록합니다.")
-                # 테이블을 현재 Base.metadata에 등록
-                table = H2MarketIndicator.__table__
-                # 테이블의 metadata를 현재 Base.metadata로 변경
-                table.metadata = Base.metadata
-                Base.metadata._add_table(table.name, table.schema, table)
-                logger.info(f"Base.metadata에 테이블 등록 완료: {list(Base.metadata.tables.keys())}")
-        else:
-            logger.error("H2MarketIndicator에 __table__ 속성이 없습니다. 모델이 제대로 정의되지 않았습니다.")
-            raise ValueError("모델이 Base를 올바르게 상속받지 않았습니다.")
+        # 모든 모델을 Base.metadata에 등록
+        for model_class in imported_models:
+            if hasattr(model_class, '__table__'):
+                table_name = model_class.__tablename__
+                if table_name not in Base.metadata.tables:
+                    logger.warning(f"Base.metadata에 {table_name} 테이블이 등록되지 않았습니다. 명시적으로 등록합니다.")
+                    table = model_class.__table__
+                    table.metadata = Base.metadata
+                    Base.metadata._add_table(table.name, table.schema, table)
+                    logger.info(f"Base.metadata에 {table_name} 테이블 등록 완료")
+            else:
+                logger.error(f"{model_class.__name__}에 __table__ 속성이 없습니다.")
+                raise ValueError(f"{model_class.__name__} 모델이 Base를 올바르게 상속받지 않았습니다.")
+        
+        logger.info(f"최종 Base.metadata.tables: {list(Base.metadata.tables.keys())}")
         
         # 생성될 DDL 확인 (디버깅용)
-        table = H2MarketIndicator.__table__
-        ddl_stmt = str(CreateTable(table).compile(engine))
-        logger.info(f"생성될 DDL:\n{ddl_stmt}")
+        for model_class in imported_models:
+            table = model_class.__table__
+            ddl_stmt = str(CreateTable(table).compile(engine))
+            logger.info(f"생성될 DDL ({model_class.__tablename__}):\n{ddl_stmt}")
         
         # 테이블 생성 전 현재 테이블 목록 확인
         with engine.connect() as conn_before:
@@ -163,7 +186,8 @@ def create_tables():
             Base.metadata.create_all(bind=conn, checkfirst=True)
             logger.info("✅ Green H2 테이블 생성 DDL 실행 완료 (create_all 사용)")
         
-        logger.info("✅ Green H2 테이블 자동 생성 완료: h2_market_indicators")
+        table_names = ", ".join([m.__tablename__ for m in imported_models])
+        logger.info(f"✅ Green H2 테이블 자동 생성 완료: {table_names}")
         
         # 테이블 생성 후 확인 (새로운 연결 사용)
         with engine.connect() as conn:

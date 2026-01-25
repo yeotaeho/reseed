@@ -28,71 +28,106 @@ for module_name in modules_to_remove:
 
 from repository.carbon_repository import CarbonRepository
 from bases.biochar_bases import get_db
-from enums.region_code import RegionCode
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/carbon", tags=["carbon-market"])
 
 # 요청 스키마
-class CarbonMarketRequest(BaseModel):
-    region_name: Optional[str] = None
-    region_code: Optional[str] = None
-    carbon_credit_price: float  # 원/tCO2
+class EnvironmentalIndicatorRequest(BaseModel):
+    carbon_credit_price_ton: float  # KAU 가격 (원/tCO2eq)
+
+class EnvironmentalConfigRequest(BaseModel):
+    config_name: str
+    benchmark_emission_factor: Optional[float] = None  # 그레이 수소(SMR) 배출량 기준 (kg)
+    green_h2_subsidy: Optional[float] = None  # 청정수소 인센티브 (원/kg)
+    grid_emission_factor: Optional[float] = None  # 그리드 탄소 집약도 (kg-CO2/kWh)
+    description: Optional[str] = None
+    is_active: bool = True
 
 # 응답 스키마
-class CarbonMarketResponse(BaseModel):
+class EnvironmentalIndicatorResponse(BaseModel):
     success: bool
     indicator_id: int
+    message: str
+
+class EnvironmentalConfigResponse(BaseModel):
+    success: bool
+    config_id: int
     message: str
 
 def get_repository(db: Session = Depends(get_db)):
     return CarbonRepository(db)
 
-@router.post("/market/save", response_model=CarbonMarketResponse)
-async def save_carbon_market_indicator(
-    request: CarbonMarketRequest,
+@router.post("/environmental/save", response_model=EnvironmentalIndicatorResponse)
+async def save_environmental_indicator(
+    request: EnvironmentalIndicatorRequest,
     repository: CarbonRepository = Depends(get_repository)
 ):
-    """탄소 시장 지표 저장"""
+    """환경 지표 저장 (시계열 데이터 - 탄소배출권 가격)"""
     try:
-        logger.info(f"지표 저장 요청 받음: {request.dict()}")
-        
-        # 권역코드 결정
-        if request.region_name:
-            region_code = RegionCode.from_region_name(request.region_name)
-        elif request.region_code:
-            region_code = request.region_code
-        else:
-            region_code = RegionCode.SEOUL.value  # 기본값
-        
-        logger.info(f"저장할 데이터: region_code={region_code}, carbon_credit_price={request.carbon_credit_price}")
+        logger.info(f"환경 지표 저장 요청 받음: carbon_credit_price_ton={request.carbon_credit_price_ton}")
         
         indicator = repository.create_indicator(
-            region_code=region_code,
-            carbon_credit_price=request.carbon_credit_price,
+            carbon_credit_price_ton=request.carbon_credit_price_ton,
         )
         
-        logger.info(f"지표 저장 성공: ID={indicator.id}")
+        logger.info(f"환경 지표 저장 성공: ID={indicator.id}")
         
-        return CarbonMarketResponse(
+        return EnvironmentalIndicatorResponse(
             success=True,
             indicator_id=indicator.id,
-            message="탄소 시장 지표가 성공적으로 저장되었습니다."
+            message="환경 지표가 성공적으로 저장되었습니다."
         )
     except Exception as e:
         error_trace = traceback.format_exc()
-        logger.error(f"지표 저장 실패: {str(e)}\n{error_trace}")
+        logger.error(f"환경 지표 저장 실패: {str(e)}\n{error_trace}")
         raise HTTPException(status_code=500, detail=f"저장 실패: {str(e)}")
 
-@router.get("/market")
-async def get_carbon_market_indicators(
+@router.get("/environmental")
+async def get_environmental_indicators(
     limit: int = 100,
     skip: int = 0,
-    region_code: Optional[str] = None,
     repository: CarbonRepository = Depends(get_repository)
 ):
-    """탄소 시장 지표 조회"""
-    indicators = repository.get_indicators(limit=limit, skip=skip, region_code=region_code)
+    """환경 지표 조회 (시계열 데이터)"""
+    indicators = repository.get_indicators(limit=limit, skip=skip)
     return {"indicators": indicators, "count": len(indicators)}
 
+@router.post("/config/save", response_model=EnvironmentalConfigResponse)
+async def save_environmental_config(
+    request: EnvironmentalConfigRequest,
+    repository: CarbonRepository = Depends(get_repository)
+):
+    """환경 설정 저장"""
+    try:
+        logger.info(f"환경 설정 저장 요청 받음: config_name={request.config_name}")
+        
+        config = repository.create_config(
+            config_name=request.config_name,
+            benchmark_emission_factor=request.benchmark_emission_factor or 9.1,
+            green_h2_subsidy=request.green_h2_subsidy or 2500.0,
+            grid_emission_factor=request.grid_emission_factor or 0.45,
+            description=request.description,
+            is_active=request.is_active,
+        )
+        
+        logger.info(f"환경 설정 저장 성공: ID={config.id}")
+        
+        return EnvironmentalConfigResponse(
+            success=True,
+            config_id=config.id,
+            message="환경 설정이 성공적으로 저장되었습니다."
+        )
+    except Exception as e:
+        error_trace = traceback.format_exc()
+        logger.error(f"환경 설정 저장 실패: {str(e)}\n{error_trace}")
+        raise HTTPException(status_code=500, detail=f"저장 실패: {str(e)}")
+
+@router.get("/config")
+async def get_environmental_configs(
+    repository: CarbonRepository = Depends(get_repository)
+):
+    """환경 설정 조회"""
+    active_config = repository.get_active_config()
+    return {"config": active_config}

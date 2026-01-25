@@ -92,59 +92,89 @@ def create_tables():
     순환 참조를 피하기 위해 모델이 모두 import된 후에 호출해야 함
     """
     try:
-        # 모델 import (순환 참조 방지를 위해 함수 내부에서 import)
-        # 여러 방법으로 import 시도
-        try:
-            from models.carbon_market_indicator import CarbonMarketIndicator
-        except ImportError:
-            # 상대 import 시도
+        # 모든 모델 import (순환 참조 방지를 위해 함수 내부에서 import)
+        models_to_import = [
+            ("carbon_market_indicator", "EnvironmentalIndicator"),
+            ("environmental_config", "EnvironmentalConfig"),
+        ]
+        
+        imported_models = []
+        
+        import sys
+        from pathlib import Path
+        import importlib
+        import importlib.util
+        
+        current_dir = Path(__file__).parent.parent
+        
+        for model_file, model_class_name in models_to_import:
+            model_class = None
+            
+            # 1. 직접 import 시도
             try:
-                from ..models.carbon_market_indicator import CarbonMarketIndicator
-            except ImportError:
-                # 직접 경로로 import
-                import sys
-                from pathlib import Path
-                import importlib.util
-                
-                current_dir = Path(__file__).parent.parent
-                model_path = current_dir / "models" / "carbon_market_indicator.py"
+                model_module = importlib.import_module(f"models.{model_file}")
+                model_class = getattr(model_module, model_class_name)
+                imported_models.append(model_class)
+                logger.info(f"✅ {model_class_name} import 성공 (직접)")
+            except (ImportError, AttributeError) as e:
+                # 2. 직접 경로로 import
+                model_path = current_dir / "models" / f"{model_file}.py"
                 
                 if model_path.exists():
-                    spec = importlib.util.spec_from_file_location("carbon_market_indicator", model_path)
-                    model_module = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(model_module)
-                    CarbonMarketIndicator = model_module.CarbonMarketIndicator
+                    try:
+                        spec = importlib.util.spec_from_file_location(f"models.{model_file}", model_path)
+                        model_module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(model_module)
+                        model_class = getattr(model_module, model_class_name)
+                        imported_models.append(model_class)
+                        logger.info(f"✅ {model_class_name} import 성공 (절대경로)")
+                    except Exception as import_error:
+                        logger.warning(f"⚠️ {model_class_name} import 실패 (절대경로): {str(import_error)}")
+                        continue
                 else:
-                    raise ImportError(f"carbon_market_indicator.py를 찾을 수 없습니다: {model_path}")
+                    logger.warning(f"⚠️ {model_file}.py를 찾을 수 없습니다: {model_path}")
+                    continue
+            
+            if model_class is None:
+                logger.warning(f"⚠️ {model_class_name} import 실패")
+                continue
+        
+        if not imported_models:
+            raise ImportError("모든 모델 import에 실패했습니다.")
+        
+        # 첫 번째 모델을 변수에 할당 (디버깅 로그용)
+        EnvironmentalIndicator = imported_models[0]
         
         # 모델이 올바른 Base를 사용하는지 확인
-        model_base = CarbonMarketIndicator.__class__.__bases__[0] if CarbonMarketIndicator.__class__.__bases__ else None
-        logger.info(f"CarbonMarketIndicator의 Base: {model_base}")
+        model_base = EnvironmentalIndicator.__class__.__bases__[0] if EnvironmentalIndicator.__class__.__bases__ else None
+        logger.info(f"EnvironmentalIndicator의 Base: {model_base}")
         logger.info(f"현재 Base: {Base}")
         logger.info(f"Base가 같은 인스턴스인가: {model_base is Base}")
         
         # Base.metadata에 테이블이 등록되었는지 확인
         logger.info(f"Base.metadata.tables (모델 import 후): {list(Base.metadata.tables.keys())}")
         
-        # 모델이 다른 Base를 사용하는 경우, 현재 Base.metadata에 명시적으로 등록
-        if hasattr(CarbonMarketIndicator, '__table__'):
-            # 테이블이 이미 생성되어 있지만 Base.metadata에 등록되지 않은 경우
-            if 'carbon_market_indicators' not in Base.metadata.tables:
-                logger.warning("Base.metadata에 테이블이 등록되지 않았습니다. 명시적으로 등록합니다.")
-                # 테이블을 현재 Base.metadata에 등록
-                table = CarbonMarketIndicator.__table__
-                # 테이블의 metadata를 현재 Base.metadata로 변경
-                table.metadata = Base.metadata
-                Base.metadata._add_table(table.name, table.schema, table)
-                logger.info(f"Base.metadata에 테이블 등록 완료: {list(Base.metadata.tables.keys())}")
-        else:
-            logger.error("CarbonMarketIndicator에 __table__ 속성이 없습니다. 모델이 제대로 정의되지 않았습니다.")
-            raise ValueError("모델이 Base를 올바르게 상속받지 않았습니다.")
+        # 모든 모델을 Base.metadata에 등록
+        for model_class in imported_models:
+            if hasattr(model_class, '__table__'):
+                table_name = model_class.__tablename__
+                if table_name not in Base.metadata.tables:
+                    logger.warning(f"Base.metadata에 {table_name} 테이블이 등록되지 않았습니다. 명시적으로 등록합니다.")
+                    table = model_class.__table__
+                    table.metadata = Base.metadata
+                    Base.metadata._add_table(table.name, table.schema, table)
+                    logger.info(f"Base.metadata에 {table_name} 테이블 등록 완료")
+            else:
+                logger.error(f"{model_class.__name__}에 __table__ 속성이 없습니다.")
+                raise ValueError(f"{model_class.__name__} 모델이 Base를 올바르게 상속받지 않았습니다.")
+        
+        logger.info(f"최종 Base.metadata.tables: {list(Base.metadata.tables.keys())}")
         
         # 생성될 DDL 확인 (디버깅용)
-        table = CarbonMarketIndicator.__table__
-        ddl_stmt = str(CreateTable(table).compile(engine))
-        logger.info(f"생성될 DDL:\n{ddl_stmt}")
+        for model_class in imported_models:
+            table = model_class.__table__
+            ddl_stmt = str(CreateTable(table).compile(engine))
+            logger.info(f"생성될 DDL ({model_class.__tablename__}):\n{ddl_stmt}")
         
         # 테이블 생성 전 현재 테이블 목록 확인
         with engine.connect() as conn_before:
@@ -163,7 +193,8 @@ def create_tables():
             Base.metadata.create_all(bind=conn, checkfirst=True)
             logger.info("✅ Biochar 테이블 생성 DDL 실행 완료 (create_all 사용)")
         
-        logger.info("✅ Biochar 테이블 자동 생성 완료: carbon_market_indicators")
+        table_names = ", ".join([m.__tablename__ for m in imported_models])
+        logger.info(f"✅ Biochar 테이블 자동 생성 완료: {table_names}")
         
         # 테이블 생성 후 확인 (새로운 연결 사용)
         with engine.connect() as conn:
@@ -179,39 +210,40 @@ def create_tables():
             tables_after = [row[0] for row in all_tables.fetchall()]
             logger.info(f"테이블 생성 후 테이블 목록: {tables_after}")
             
-            # 테이블이 제대로 생성되었는지 확인 (text() 사용)
-            # PostgreSQL에서는 소문자로 저장되므로 LOWER() 사용
-            result = conn.execute(
-                text("""
-                    SELECT EXISTS (
-                        SELECT FROM information_schema.tables 
-                        WHERE table_schema = 'public' 
-                        AND LOWER(table_name) = LOWER('carbon_market_indicators')
-                    );
-                """)
-            )
-            table_exists = result.scalar()
-            
-            if table_exists:
-                logger.info("  ✓ carbon_market_indicators 테이블 확인 완료")
-                
-                # 테이블 구조 확인
-                columns_result = conn.execute(
-                    text("""
-                        SELECT column_name, data_type 
-                        FROM information_schema.columns 
-                        WHERE table_schema = 'public' 
-                        AND LOWER(table_name) = LOWER('carbon_market_indicators')
-                        ORDER BY ordinal_position;
+            # 각 테이블이 제대로 생성되었는지 확인
+            for model_class in imported_models:
+                table_name = model_class.__tablename__
+                result = conn.execute(
+                    text(f"""
+                        SELECT EXISTS (
+                            SELECT FROM information_schema.tables 
+                            WHERE table_schema = 'public' 
+                            AND LOWER(table_name) = LOWER('{table_name}')
+                        );
                     """)
                 )
-                columns = columns_result.fetchall()
-                logger.info(f"  ✓ 테이블 컬럼 수: {len(columns)}")
-                for col_name, col_type in columns:
-                    logger.info(f"    - {col_name}: {col_type}")
-            else:
-                logger.warning("  ⚠️ carbon_market_indicators 테이블이 생성되지 않았습니다")
-                logger.warning(f"  현재 데이터베이스의 모든 테이블: {tables_after}")
+                table_exists = result.scalar()
+                
+                if table_exists:
+                    logger.info(f"  ✓ {table_name} 테이블 확인 완료")
+                    
+                    # 테이블 구조 확인
+                    columns_result = conn.execute(
+                        text(f"""
+                            SELECT column_name, data_type 
+                            FROM information_schema.columns 
+                            WHERE table_schema = 'public' 
+                            AND LOWER(table_name) = LOWER('{table_name}')
+                            ORDER BY ordinal_position;
+                        """)
+                    )
+                    columns = columns_result.fetchall()
+                    logger.info(f"  ✓ 테이블 컬럼 수: {len(columns)}")
+                    for col_name, col_type in columns:
+                        logger.info(f"    - {col_name}: {col_type}")
+                else:
+                    logger.warning(f"  ⚠️ {table_name} 테이블이 생성되지 않았습니다")
+                    logger.warning(f"  현재 데이터베이스의 모든 테이블: {tables_after}")
         
         return True
     except Exception as e:
@@ -227,27 +259,41 @@ def get_table_ddl():
     try:
         # 여러 방법으로 import 시도
         try:
-            from models.carbon_market_indicator import CarbonMarketIndicator
+            from models.carbon_market_indicator import EnvironmentalIndicator
+            from models.environmental_config import EnvironmentalConfig
         except ImportError:
             try:
-                from ..models.carbon_market_indicator import CarbonMarketIndicator
+                from ..models.carbon_market_indicator import EnvironmentalIndicator
+                from ..models.environmental_config import EnvironmentalConfig
             except ImportError:
                 import sys
                 from pathlib import Path
                 import importlib.util
                 
                 current_dir = Path(__file__).parent.parent
-                model_path = current_dir / "models" / "carbon_market_indicator.py"
                 
+                # EnvironmentalIndicator import
+                model_path = current_dir / "models" / "carbon_market_indicator.py"
                 if model_path.exists():
                     spec = importlib.util.spec_from_file_location("carbon_market_indicator", model_path)
                     model_module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(model_module)
-                    CarbonMarketIndicator = model_module.CarbonMarketIndicator
+                    EnvironmentalIndicator = model_module.EnvironmentalIndicator
                 else:
                     raise ImportError(f"carbon_market_indicator.py를 찾을 수 없습니다: {model_path}")
+                
+                # EnvironmentalConfig import
+                config_path = current_dir / "models" / "environmental_config.py"
+                if config_path.exists():
+                    spec = importlib.util.spec_from_file_location("environmental_config", config_path)
+                    config_module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(config_module)
+                    EnvironmentalConfig = config_module.EnvironmentalConfig
+                else:
+                    raise ImportError(f"environmental_config.py를 찾을 수 없습니다: {config_path}")
         
-        table = CarbonMarketIndicator.__table__
+        # 첫 번째 모델의 테이블 반환 (DDL 확인용)
+        table = EnvironmentalIndicator.__table__
         ddl = CreateTable(table).compile(engine)
         return str(ddl)
     except Exception as e:
