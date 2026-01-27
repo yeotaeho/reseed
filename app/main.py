@@ -4,6 +4,7 @@
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from contextlib import asynccontextmanager
 import logging
 import sys
@@ -23,10 +24,10 @@ sys.path.insert(0, str(project_root / "app" / "domain" / "biochar.seoeunjin.com"
 sys.path.insert(0, str(project_root / "app" / "domain" / "ai.seoeunjin.com"))
 
 # 도메인별 라우터 import (경로 추가 후)
-from app.api.v1.report_router import router as report_router
+from app.api.v1.re100.report_router import router as report_router
 from app.api.v1.h2_router import router as h2_router
 from app.api.v1.carbon_router import router as carbon_router
-from app.api.v1.surplus_router import router as surplus_router
+from app.api.v1.re100.surplus_router import router as surplus_router
 from app.api.v1.optimization_router import router as optimization_router
 
 # 도메인별 스케줄러 import (각 도메인 경로를 다시 sys.path 맨 앞에 추가하여 import)
@@ -153,6 +154,28 @@ async def lifespan(app: FastAPI):
         import traceback
         logger.debug(traceback.format_exc())
     
+    try:
+        # AI 도메인 테이블 생성 (DDL 사용)
+        ai_domain = str(project_root / "app" / "domain" / "ai.seoeunjin.com")
+        # sys.path에 ai 도메인 경로 추가 (importlib 사용 전에 필요)
+        if ai_domain not in sys.path:
+            sys.path.insert(0, ai_domain)
+        
+        # importlib을 사용하여 명시적으로 ai 도메인의 __init__.py를 import
+        import importlib.util
+        ai_init_path = project_root / "app" / "domain" / "ai.seoeunjin.com" / "__init__.py"
+        if ai_init_path.exists():
+            spec = importlib.util.spec_from_file_location("ai_init", ai_init_path)
+            ai_init = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(ai_init)
+            ai_init.init_database()
+        else:
+            logger.warning(f"  ⚠️ AI __init__.py 파일을 찾을 수 없습니다: {ai_init_path}")
+    except Exception as e:
+        logger.warning(f"  ⚠️ AI 테이블 생성 중 오류 (이미 존재할 수 있음): {str(e)}")
+        import traceback
+        logger.debug(traceback.format_exc())
+    
     # RE100 스케줄러
     re100_scheduler.start()
     logger.info("  ✓ RE100 스케줄러 활성화 (10분 간격)")
@@ -182,6 +205,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+# GZip 압축 미들웨어 (응답 크기 1KB 이상만 압축)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # CORS 설정 (프론트엔드와 통신용)
 app.add_middleware(

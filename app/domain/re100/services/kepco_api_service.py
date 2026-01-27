@@ -19,17 +19,64 @@ if env_path.exists():
 else:
     load_dotenv()
 
+# Redis 클라이언트 import
+REDIS_AVAILABLE = False
+try:
+    import sys
+    config_path = str(root_dir / "app" / "config")
+    if config_path not in sys.path:
+        sys.path.insert(0, config_path)
+    from redis_client import get_cache, set_cache
+    REDIS_AVAILABLE = True
+    logger.info("✅ Redis 클라이언트 로드 성공")
+except ImportError as e:
+    logger.warning(f"Redis 클라이언트를 불러올 수 없습니다. 로컬 캐시만 사용합니다: {str(e)}")
+except Exception as e:
+    logger.warning(f"Redis 초기화 오류: {str(e)}")
+
 # 한국전력거래소 API 설정
 # 계통한계가격 및 수요예측(하루전 발전계획용) API
 # https://www.data.go.kr/data/15131225/openapi.do
-KEPCO_API_BASE_URL = os.getenv(
-    "KEPCO_API_BASE_URL",
-    "http://apis.data.go.kr/B552552/SmpForecastService/getSmpForecast"  # 새 API
-)
+KEPCO_API_BASE_URL = os.getenv("KEPCO_API_BASE_URL", "")
 KEPCO_SERVICE_KEY = os.getenv("KEPCO_SERVICE_KEY", "")
 
-# 캐시 설정 (5분간 유효)
-CACHE_DURATION_SECONDS = 300  # 5분
+# 환경 변수 확인
+if not KEPCO_API_BASE_URL:
+    logger.warning("⚠️ KEPCO_API_BASE_URL이 .env 파일에 설정되지 않았습니다.")
+if not KEPCO_SERVICE_KEY:
+    logger.warning("⚠️ KEPCO_SERVICE_KEY가 .env 파일에 설정되지 않았습니다.")
+
+# 설정 파일에서 값 가져오기
+try:
+    from enums.config import (
+        CACHE_DURATION_SECONDS,
+        DEFAULT_DEMAND_MW,
+        DEFAULT_REGION_RATIO,
+        REGION_DEMAND_RATIO
+    )
+except ImportError:
+    # 상대 import 시도
+    try:
+        from ..enums.config import (
+            CACHE_DURATION_SECONDS,
+            DEFAULT_DEMAND_MW,
+            DEFAULT_REGION_RATIO,
+            REGION_DEMAND_RATIO
+        )
+    except ImportError:
+        # 절대 경로로 import 시도
+        import sys
+        from pathlib import Path
+        current_dir = Path(__file__).parent.parent
+        if str(current_dir) not in sys.path:
+            sys.path.insert(0, str(current_dir))
+        from enums.config import (
+            CACHE_DURATION_SECONDS,
+            DEFAULT_DEMAND_MW,
+            DEFAULT_REGION_RATIO,
+            REGION_DEMAND_RATIO
+        )
+
 _demand_cache: Optional[Dict] = None
 _cache_timestamp: Optional[datetime] = None
 
@@ -37,73 +84,59 @@ _cache_timestamp: Optional[datetime] = None
 class KepcoAPIService:
     """한국전력거래소 API 서비스"""
     
-    # 지역별 전력 수요 비율 (전국 대비, 2023년 기준)
-    # 출처: 한국전력공사 전력통계
-    REGION_DEMAND_RATIO = {
-        # 수도권
-        "서울": 0.185,  # 18.5%
-        "경기도": 0.215,  # 21.5%
-        "인천": 0.065,  # 6.5%
-        
-        # 강원권
-        "강원도": 0.025,  # 2.5%
-        "강원도 태백시": 0.001,  # 0.1%
-        "강원도 춘천시": 0.003,  # 0.3%
-        "강원도 원주시": 0.002,  # 0.2%
-        
-        # 충청권
-        "충청북도": 0.035,  # 3.5%
-        "충청남도": 0.045,  # 4.5%
-        "대전": 0.040,  # 4.0%
-        "세종": 0.015,  # 1.5%
-        
-        # 전라권
-        "전라북도": 0.030,  # 3.0%
-        "전라남도": 0.040,  # 4.0%
-        "광주": 0.025,  # 2.5%
-        
-        # 경상권
-        "경상북도": 0.050,  # 5.0%
-        "경상남도": 0.065,  # 6.5%
-        "부산": 0.080,  # 8.0%
-        "대구": 0.045,  # 4.5%
-        "울산": 0.030,  # 3.0%
-        
-        # 제주권
-        "제주도": 0.010,  # 1.0%
-        "제주": 0.010,  # 1.0%
-    }
-    
-    # 기본 전력 수요 (MW) - API 실패 시 사용
-    DEFAULT_DEMAND_MW = 75000.0  # 전국 기준 약 75GW
+    # 설정 파일에서 가져온 값들
+    REGION_DEMAND_RATIO = REGION_DEMAND_RATIO
+    DEFAULT_DEMAND_MW = DEFAULT_DEMAND_MW
     
     @staticmethod
     def _get_cached_demand() -> Optional[float]:
-        """캐시된 전력 수요 조회"""
+        """캐시된 전력 수요 조회 (Redis 우선, 로컬 캐시 fallback)"""
         global _demand_cache, _cache_timestamp
         
+        # 1. Redis 캐시 확인
+        if REDIS_AVAILABLE:
+            try:
+                cached_data = get_cache("kepco:national_demand")
+                if cached_data is not None:
+                    logger.debug("Redis에서 캐시된 전력 수요 조회")
+                    return cached_data.get('demand_mw') if isinstance(cached_data, dict) else float(cached_data)
+            except Exception as e:
+                logger.warning(f"Redis 캐시 조회 실패, 로컬 캐시 사용: {str(e)}")
+        
+        # 2. 로컬 캐시 확인 (fallback)
         if _demand_cache is None or _cache_timestamp is None:
             return None
         
-        # 캐시 유효성 확인 (5분)
+        # 캐시 유효성 확인
         cache_age = (datetime.now() - _cache_timestamp).total_seconds()
         if cache_age > CACHE_DURATION_SECONDS:
-            logger.debug(f"캐시 만료 (경과 시간: {cache_age:.1f}초)")
+            logger.debug(f"로컬 캐시 만료 (경과 시간: {cache_age:.1f}초)")
             return None
         
         return _demand_cache.get('demand_mw')
     
     @staticmethod
     def _set_cached_demand(demand_mw: float):
-        """전력 수요 캐시 저장"""
+        """전력 수요 캐시 저장 (Redis + 로컬 캐시)"""
         global _demand_cache, _cache_timestamp
         
-        _demand_cache = {
+        cache_data = {
             'demand_mw': demand_mw,
             'timestamp': datetime.now().isoformat()
         }
+        
+        # 1. Redis 캐시 저장
+        if REDIS_AVAILABLE:
+            try:
+                set_cache("kepco:national_demand", cache_data, expire_seconds=CACHE_DURATION_SECONDS)
+                logger.debug(f"Redis에 전력 수요 캐시 저장: {demand_mw:.2f} MW")
+            except Exception as e:
+                logger.warning(f"Redis 캐시 저장 실패: {str(e)}")
+        
+        # 2. 로컬 캐시 저장 (fallback)
+        _demand_cache = cache_data
         _cache_timestamp = datetime.now()
-        logger.debug(f"전력 수요 캐시 저장: {demand_mw:.2f} MW")
+        logger.debug(f"로컬 캐시에 전력 수요 저장: {demand_mw:.2f} MW")
     
     @staticmethod
     def _parse_xml_response(xml_content: str) -> Dict:
@@ -186,6 +219,12 @@ class KepcoAPIService:
         
         try:
             # API 호출 - JSON 형식으로 요청
+            if not KEPCO_API_BASE_URL:
+                logger.error("❌ KEPCO_API_BASE_URL이 설정되지 않았습니다. .env 파일을 확인하세요.")
+                default_demand = cls.DEFAULT_DEMAND_MW
+                cls._set_cached_demand(default_demand)
+                return default_demand
+            
             api_url = KEPCO_API_BASE_URL
             if not api_url.startswith(('http://', 'https://')):
                 api_url = f"https://{api_url}"
@@ -235,8 +274,10 @@ class KepcoAPIService:
                             item_hour = int(hour_field)
                             if item_hour == current_hour or item_hour == (current_hour - 1):
                                 # 수요예측 필드 확인
+                                # 실제 API 응답: slfd (수요예측), jlfd, mlfd
                                 forecast_fields = [
-                                    'forecastLoad',  # 수요예측 (우선순위)
+                                    'slfd',  # 수요예측 (실제 API 필드명, 우선순위)
+                                    'forecastLoad',
                                     'demandForecast',
                                     'loadForecast',
                                     'demand',
@@ -261,7 +302,7 @@ class KepcoAPIService:
                 if demand_mw is None:
                     logger.warning(f"현재 시간({current_hour}시) 데이터를 찾지 못했습니다. 최신 데이터를 사용합니다.")
                     for item in items:
-                        forecast_fields = ['forecastLoad', 'demandForecast', 'loadForecast', 'demand', 'demand_mw']
+                        forecast_fields = ['slfd', 'forecastLoad', 'demandForecast', 'loadForecast', 'demand', 'demand_mw']
                         for field in forecast_fields:
                             if field in item:
                                 try:
@@ -354,12 +395,11 @@ class KepcoAPIService:
         if region_ratio is None:
             # 매칭 실패 시 기본 비율 사용 (전국의 평균 비율)
             # 한국은 약 250개 시군구가 있으므로 평균적으로 약 0.4%
-            default_ratio = 0.004
+            region_ratio = DEFAULT_REGION_RATIO
             logger.warning(
                 f"⚠️ '{region}' 지역의 전력 수요 비율을 찾을 수 없습니다. "
-                f"기본 비율({default_ratio:.1%})을 사용합니다."
+                f"기본 비율({region_ratio:.1%})을 사용합니다."
             )
-            region_ratio = default_ratio
         
         regional_demand = national_demand * region_ratio
         

@@ -28,6 +28,7 @@ interface EnergyState {
   surplusEnergy: number;
   isLoading: boolean;
   weatherUpdateInterval: NodeJS.Timeout | null;
+  selectedRegion: string; // 선택된 지역
   
   // Actions
   updateGeneration: (generation: EnergyGeneration) => void;
@@ -42,6 +43,7 @@ interface EnergyState {
   recalculateForecast: (windCapacity: number, solarCapacity: number, gridLimit: number) => void;
   startWeatherUpdateInterval: (nx?: number, ny?: number) => void;
   stopWeatherUpdateInterval: () => void;
+  setSelectedRegion: (region: string) => void; // 지역 설정
 }
 
 const initialSuitability: GenerationSuitability = {
@@ -62,6 +64,7 @@ export const useEnergyStore = create<EnergyState>((set, get) => ({
   surplusEnergy: 0,
   isLoading: false,
   weatherUpdateInterval: null,
+  selectedRegion: '수도권', // 기본 지역
 
   updateGeneration: (generation) =>
     set({ currentGeneration: generation }),
@@ -353,6 +356,20 @@ export const useEnergyStore = create<EnergyState>((set, get) => ({
     if (weatherUpdateInterval) {
       clearInterval(weatherUpdateInterval);
       set({ weatherUpdateInterval: null });
+    }
+  },
+  
+  setSelectedRegion: (region: string) => {
+    set({ selectedRegion: region });
+    // optimizationInput이 있으면 region도 업데이트
+    const { optimizationInput } = get();
+    if (optimizationInput) {
+      set({ 
+        optimizationInput: { 
+          ...optimizationInput, 
+          region 
+        } 
+      });
     }
   },
 }));

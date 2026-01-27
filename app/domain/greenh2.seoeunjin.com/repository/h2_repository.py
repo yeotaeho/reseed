@@ -20,7 +20,6 @@ class H2Repository:
         region_code: Optional[str] = None,
         smp_price: Optional[float] = None,
         h2_price: Optional[float] = None,
-        surplus_mw: Optional[float] = None,
         timestamp: Optional[datetime] = None,
     ) -> H2MarketIndicator:
         """수소 시장 지표 생성 (시계열 데이터)"""
@@ -35,7 +34,6 @@ class H2Repository:
                 region_code=region_code,
                 smp_price=smp_price,
                 h2_price=h2_price,
-                surplus_mw=surplus_mw,
             )
             self.db.add(indicator)
             self.db.commit()

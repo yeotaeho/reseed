@@ -8,6 +8,7 @@ uvicorn>=0.32.0
 # 데이터베이스 (PostgreSQL / NeonDB)
 sqlalchemy>=2.0.23
 psycopg2-binary>=2.9.9
+alembic>=1.13.0  # 데이터베이스 마이그레이션
 
 # 데이터 검증 및 직렬화
 pydantic>=2.10.0
@@ -20,10 +21,19 @@ APScheduler>=3.10.0
 
 # HTTP 클라이언트 (한국전력거래소 API 호출용)
 requests>=2.31.0
+httpx>=0.27.0  # 비동기 HTTP 클라이언트
 
 # HTML 파싱 (웹 크롤링용)
 beautifulsoup4>=4.12.0
 lxml>=4.9.0
+
+# Redis 캐싱 (Upstash Redis)
+redis>=5.0.0
+hiredis>=2.3.0  # C 기반 파서로 성능 향상
+
+# LangGraph (워크플로우 오케스트레이션)
+langgraph>=0.2.0
+langchain-core>=0.3.0  # LangGraph 의존성
 
 # CORS 지원 (FastAPI 내장)
 

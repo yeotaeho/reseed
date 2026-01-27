@@ -45,6 +45,7 @@ export default function RenewableEnergyPage() {
     recalculateForecast,
     startWeatherUpdateInterval,
     stopWeatherUpdateInterval,
+    setSelectedRegion: setStoreRegion,
   } = useEnergyStore();
   const { syncFromTabs } = useOptimizationStore();
 
@@ -298,7 +299,10 @@ export default function RenewableEnergyPage() {
                           value={selectedRegion.name}
                           onValueChange={(value) => {
                             const region = regionList.find(r => r.name === value);
-                            if (region) setSelectedRegion(region);
+                            if (region) {
+                              setSelectedRegion(region);
+                              setStoreRegion(region.name); // store에도 지역 저장
+                            }
                           }}
                         >
                           <SelectTrigger className="w-[180px] h-8 text-xs">
@@ -1761,6 +1765,83 @@ export default function RenewableEnergyPage() {
 
               {/* 결과 저장 및 AI 최적화 이동 버튼 */}
               <div className="flex gap-3 pt-4 border-t">
+                {/* DB 저장 버튼 */}
+                <Button
+                  onClick={async () => {
+                    try {
+                      // API URL 구성 (환경 변수 확인 및 기본값 설정)
+                      let apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+                      // URL이 올바르게 구성되었는지 확인
+                      if (!apiUrl.startsWith('http://') && !apiUrl.startsWith('https://')) {
+                        // 프로토콜이 없으면 추가
+                        apiUrl = `http://${apiUrl}`;
+                      }
+
+                      // 포트 번호가 잘못되었을 경우 수정 (8080 -> 8000)
+                      if (apiUrl.includes(':8080') && !apiUrl.includes(':8000')) {
+                        apiUrl = apiUrl.replace(':8080', ':8000');
+                      }
+
+                      console.log('API URL:', apiUrl);
+
+                      // 저장할 데이터 구성
+                      const totalCapacity = windCapacity + solarCapacity;
+                      const efficiency = totalCapacity > 0 ? (expectedGeneration / totalCapacity) * 100 : 0;
+
+                      const reportData = {
+                        region_name: selectedRegion.name,  // 선택된 지역
+                        region: selectedRegion.name,
+                        energy_type: windCapacity > 0 && solarCapacity > 0 ? 'mixed' :
+                          windCapacity > 0 ? 'wind' : 'solar',
+                        installed_capacity_mw: totalCapacity,
+                        expected_generation_mw: expectedGeneration,
+                        current_demand_mw: gridLimit,
+                        demand_source: 'parameter',
+                        surplus_power_mw: surplusPowerMW,
+                        surplus_mw: surplusPowerMW,
+                        predicted_duration_hours: surplusDurationHours,
+                        is_curtailment_risk: surplusPowerMW > 0,
+                        efficiency: efficiency,
+                      };
+
+                      console.log('저장할 데이터:', reportData);
+
+                      const response = await fetch(`${apiUrl}/api/v1/reports/energy`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(reportData),
+                      });
+
+                      if (!response.ok) {
+                        const errorData = await response.json().catch(() => ({ detail: response.statusText }));
+                        throw new Error(errorData.detail || `저장 실패: ${response.statusText}`);
+                      }
+
+                      const result = await response.json();
+                      alert(`데이터베이스에 저장되었습니다.\n지역: ${selectedRegion.name}\n리포트 ID: ${result.report_id}`);
+                    } catch (error) {
+                      console.error('저장 오류:', error);
+
+                      // 더 자세한 에러 메시지
+                      let errorMessage = '알 수 없는 오류';
+                      if (error instanceof TypeError && error.message.includes('fetch')) {
+                        errorMessage = '백엔드 서버에 연결할 수 없습니다.\n서버가 실행 중인지 확인해주세요.\n(기본 포트: http://localhost:8000)';
+                      } else if (error instanceof Error) {
+                        errorMessage = error.message;
+                      }
+
+                      alert(`저장 중 오류가 발생했습니다:\n${errorMessage}`);
+                    }
+                  }}
+                  className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white"
+                >
+                  <Save className="h-4 w-4" />
+                  저장
+                </Button>
+
                 <Button
                   onClick={() => {
                     // 1. localStorage에 히스토리 저장

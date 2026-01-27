@@ -98,16 +98,37 @@ def create_tables():
     try:
         # 모델 import (순환 참조 방지를 위해 함수 내부에서 import)
         # 여러 방법으로 import 시도
+        BatterySystemConfig = None
+        BatteryStatus = None
+        
         try:
             from models.renewable_energy_report import RenewableEnergyReport
             from models.solar_power import SolarPower
             from models.wind_power import WindPower
+            # 배터리 모델은 선택적이므로 개별적으로 처리
+            try:
+                from models.battery_system_config import BatterySystemConfig
+            except ImportError:
+                logger.debug("battery_system_config 모델 import 실패 (첫 번째 시도), 계속 진행")
+            try:
+                from models.battery_status import BatteryStatus
+            except ImportError:
+                logger.debug("battery_status 모델 import 실패 (첫 번째 시도), 계속 진행")
         except ImportError:
             # 상대 import 시도
             try:
                 from ..models.renewable_energy_report import RenewableEnergyReport
                 from ..models.solar_power import SolarPower
                 from ..models.wind_power import WindPower
+                # 배터리 모델은 선택적이므로 개별적으로 처리
+                try:
+                    from ..models.battery_system_config import BatterySystemConfig
+                except ImportError:
+                    logger.debug("battery_system_config 모델 import 실패 (두 번째 시도), 계속 진행")
+                try:
+                    from ..models.battery_status import BatteryStatus
+                except ImportError:
+                    logger.debug("battery_status 모델 import 실패 (두 번째 시도), 계속 진행")
             except ImportError:
                 # 직접 경로로 import
                 import sys
@@ -145,13 +166,58 @@ def create_tables():
                     WindPower = wind_module.WindPower
                 else:
                     raise ImportError(f"wind_power.py를 찾을 수 없습니다: {wind_power_path}")
+                
+                # battery_system_config 모델 import (선택적)
+                if BatterySystemConfig is None:
+                    battery_config_path = current_dir / "models" / "battery_system_config.py"
+                    if battery_config_path.exists():
+                        try:
+                            spec = importlib.util.spec_from_file_location("battery_system_config", battery_config_path)
+                            battery_config_module = importlib.util.module_from_spec(spec)
+                            spec.loader.exec_module(battery_config_module)
+                            BatterySystemConfig = battery_config_module.BatterySystemConfig
+                            logger.info(f"✅ BatterySystemConfig import 성공 (직접 경로)")
+                        except Exception as e:
+                            logger.warning(f"⚠️ battery_system_config.py import 실패: {str(e)}")
+                            BatterySystemConfig = None
+                    else:
+                        logger.debug(f"battery_system_config.py 파일이 없습니다: {battery_config_path} (선택적 모델)")
+                
+                # battery_status 모델 import (선택적)
+                if BatteryStatus is None:
+                    battery_status_path = current_dir / "models" / "battery_status.py"
+                    if battery_status_path.exists():
+                        try:
+                            spec = importlib.util.spec_from_file_location("battery_status", battery_status_path)
+                            battery_status_module = importlib.util.module_from_spec(spec)
+                            spec.loader.exec_module(battery_status_module)
+                            BatteryStatus = battery_status_module.BatteryStatus
+                            logger.info(f"✅ BatteryStatus import 성공 (직접 경로)")
+                        except Exception as e:
+                            logger.warning(f"⚠️ battery_status.py import 실패: {str(e)}")
+                            BatteryStatus = None
+                    else:
+                        logger.debug(f"battery_status.py 파일이 없습니다: {battery_status_path} (선택적 모델)")
         
         # 모든 모델을 Base.metadata에 등록
         models_to_register = [
             (RenewableEnergyReport, 'energy_status'),
             (SolarPower, 'solar_power'),
-            (WindPower, 'wind_power')
+            (WindPower, 'wind_power'),
         ]
+        
+        # 배터리 모델이 있으면 추가 (안전하게 체크)
+        if BatterySystemConfig is not None:
+            models_to_register.append((BatterySystemConfig, 'battery_system_configs'))
+            logger.info("✅ BatterySystemConfig 모델을 테이블 생성 목록에 추가")
+        else:
+            logger.info("ℹ️ BatterySystemConfig 모델이 없어 테이블 생성을 건너뜁니다 (선택적)")
+        
+        if BatteryStatus is not None:
+            models_to_register.append((BatteryStatus, 'battery_status'))
+            logger.info("✅ BatteryStatus 모델을 테이블 생성 목록에 추가")
+        else:
+            logger.info("ℹ️ BatteryStatus 모델이 없어 테이블 생성을 건너뜁니다 (선택적)")
         
         logger.info(f"Base.metadata.tables (모델 import 후): {list(Base.metadata.tables.keys())}")
         

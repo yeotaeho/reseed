@@ -96,6 +96,7 @@ def create_tables():
         models_to_import = [
             ("carbon_market_indicator", "EnvironmentalIndicator"),
             ("environmental_config", "EnvironmentalConfig"),
+            ("biochar_system_config", "BiocharSystemConfig"),  # 새로 추가
         ]
         
         imported_models = []

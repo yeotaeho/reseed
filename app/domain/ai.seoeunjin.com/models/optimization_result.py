@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, Float, DateTime, String
+from sqlalchemy import Column, Integer, Float, DateTime, String, Text
+from datetime import datetime
 
 # Base import (여러 방법 시도)
 try:
@@ -24,23 +25,59 @@ except ImportError:
             raise ImportError(f"ai_bases.py를 찾을 수 없습니다: {bases_path}")
 
 class OptimizationResult(Base):
-    """최적화 결과 - 에이전트 의사결정 결과"""
+    """최적화 결과 - 에이전트 의사결정 결과 (4가지 옵션 분배)"""
     __tablename__ = "optimization_results"
     
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    timestamp = Column(DateTime, nullable=False, index=True)
+    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
     region_code = Column(String(10), nullable=True)
     
-    # 의사결정 결과
-    action = Column(String(20), nullable=False)  # "PRODUCE_H2", "SELL_POWER", "IDLE"
+    # 의사결정 결과 (기존 호환성)
+    action = Column(String(20), nullable=False)  # "PRODUCE_H2", "SELL_POWER", "PRODUCE_BIOCHAR", "STORE_BATTERY", "IDLE"
     expected_profit = Column(Float, nullable=False)  # 예상 수익 (원)
     
-    # 계산된 값
-    usable_mw = Column(Float, nullable=True)  # 사용 가능한 전력 (MW)
-    h2_production_kg = Column(Float, nullable=True)  # 수소 생산량 (kg)
-    carbon_reduction_kg = Column(Float, nullable=True)  # 탄소 감축량 (kg)
+    # 4가지 옵션 분배 비율 (새로 추가)
+    decision_sell = Column(Float, nullable=True, default=0.0)  # 전력 판매 비율 (0.0 ~ 1.0)
+    decision_hydrogen = Column(Float, nullable=True, default=0.0)  # 그린수소 비율
+    decision_biochar = Column(Float, nullable=True, default=0.0)  # 바이오차 비율
+    decision_storage = Column(Float, nullable=True, default=0.0)  # 배터리 저장 비율
     
-    # 수익 구성
+    # 4가지 옵션 점수 (새로 추가)
+    score_sell = Column(Float, nullable=True)
+    score_hydrogen = Column(Float, nullable=True)
+    score_biochar = Column(Float, nullable=True)
+    score_storage = Column(Float, nullable=True)
+    
+    # 4가지 옵션 가치 (새로 추가)
+    value_sell = Column(Float, nullable=True)
+    value_hydrogen = Column(Float, nullable=True)
+    value_biochar = Column(Float, nullable=True)
+    value_storage = Column(Float, nullable=True)
+    
+    # 탄소 영향 (새로 추가)
+    carbon_impact_sell = Column(Float, nullable=True, default=0.0)
+    carbon_impact_hydrogen = Column(Float, nullable=True)
+    carbon_impact_biochar = Column(Float, nullable=True)
+    carbon_impact_storage = Column(Float, nullable=True, default=0.0)
+    
+    # Reason codes (JSON string으로 저장)
+    reason_codes = Column(Text, nullable=True)  # JSON 배열 문자열
+    
+    # 계산된 값 (기존 호환성 - 수소 관련)
+    usable_mw = Column(Float, nullable=True)  # 사용 가능한 전력 (MW)
+    surplus_kwh = Column(Float, nullable=True)  # 잉여 전력 (kWh)
+    h2_production_kg = Column(Float, nullable=True)  # 수소 생산량 (kg)
+    carbon_reduction_kg = Column(Float, nullable=True)  # 탄소 감축량 (kg) - 수소 기준
+    
+    # 바이오차 관련 (새로 추가)
+    biochar_output_ton = Column(Float, nullable=True)  # 바이오차 생산량 (ton)
+    biochar_carbon_removed_kg = Column(Float, nullable=True)  # 바이오차 탄소 제거량 (kg)
+    
+    # 배터리 관련 (새로 추가)
+    storage_kwh = Column(Float, nullable=True)  # 저장 전력량 (kWh)
+    storage_profit = Column(Float, nullable=True)  # 저장 수익 (원)
+    
+    # 수익 구성 (기존 호환성 - 수소 기준)
     h2_sales_revenue = Column(Float, nullable=True)  # 수소 판매 매출
     carbon_value = Column(Float, nullable=True)  # 탄소 가치
     subsidy_revenue = Column(Float, nullable=True)  # 보조금
@@ -52,3 +89,8 @@ class OptimizationResult(Base):
     h2_price = Column(Float, nullable=True)  # 수소 판매가격 (원/kg)
     surplus_mw = Column(Float, nullable=True)  # 잉여전력 (MW)
     carbon_credit_price = Column(Float, nullable=True)  # 탄소배출권 가격 (원/tCO2eq)
+    
+    # 시스템 상태 추적 (정확도 향상용)
+    previous_action = Column(String(20), nullable=True)  # 이전 행동 ("PRODUCE_H2", "SELL_POWER", "IDLE" 등)
+    last_startup_time = Column(DateTime, nullable=True)  # 마지막 기동 시간
+    current_runtime_hours = Column(Float, nullable=True)  # 현재 가동 시간 (시간)

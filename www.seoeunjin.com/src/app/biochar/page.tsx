@@ -2052,6 +2052,71 @@ export default function BiocharPage() {
                 결과 저장 (AI 최적화에 반영)
               </Button>
               <Button
+                onClick={async () => {
+                  try {
+                    let apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+                    
+                    // 포트 8080을 8000으로 자동 수정
+                    if (apiUrl.includes(':8080')) {
+                      apiUrl = apiUrl.replace(':8080', ':8000');
+                      console.log('API URL 포트 자동 수정: 8080 → 8000');
+                    }
+                    
+                    console.log('실시간 탄소배출권 가격 조회 중...');
+                    
+                    // 1. 실시간 탄소배출권 가격 조회
+                    const priceResponse = await fetch(`${apiUrl}/api/v1/carbon/environmental/current-price`, {
+                      method: 'GET',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                    });
+                    
+                    if (!priceResponse.ok) {
+                      throw new Error(`가격 조회 실패: ${priceResponse.status}`);
+                    }
+                    
+                    const priceData = await priceResponse.json();
+                    console.log('실시간 탄소배출권 가격 조회 성공:', priceData);
+                    
+                    const carbonPrice = priceData.carbon_credit_price_ton;
+                    
+                    // 2. 실제 가격으로 저장
+                    const requestData = {
+                      carbon_credit_price_ton: carbonPrice,
+                    };
+                    
+                    console.log('저장 요청 데이터:', requestData);
+                    console.log('API URL:', apiUrl);
+                    
+                    const response = await fetch(`${apiUrl}/api/v1/carbon/environmental/save`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify(requestData),
+                    });
+                    
+                    if (!response.ok) {
+                      const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
+                      throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                    }
+                    
+                    const result = await response.json();
+                    console.log('저장 성공:', result);
+                    
+                    alert(`데이터가 성공적으로 저장되었습니다!\n탄소배출권 가격: ${carbonPrice.toFixed(2)}원/tCO₂eq (실시간)`);
+                  } catch (error) {
+                    console.error('저장 실패:', error);
+                    alert(`데이터 저장에 실패했습니다.\n오류: ${error instanceof Error ? error.message : String(error)}`);
+                  }
+                }}
+                className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white"
+              >
+                <Save className="h-4 w-4" />
+                저장
+              </Button>
+              <Button
                 onClick={() => {
                   syncFromTabs();
                   router.push('/ai-optimization');

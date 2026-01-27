@@ -35,7 +35,4 @@ class H2MarketIndicator(Base):
     # 외부에서 가져오는 시장 가격 (API/크롤링)
     smp_price = Column(Float, nullable=True)  # 계통한계가격 (원/kWh)
     h2_price = Column(Float, nullable=True)  # 수소 판매가격 (원/kg)
-    
-    # 외부에서 가져오는 환경 데이터
-    surplus_mw = Column(Float, nullable=True)  # 잉여전력 (MW) - CSV 또는 실시간 API
 

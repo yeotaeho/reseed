@@ -47,6 +47,7 @@ export interface OptimizationInput {
   solar_suitability: SuitabilityLevel;
   confidence_score: number;
   surplus_duration_hours?: number; // 잉여전력 지속 시간 (h)
+  region?: string; // 선택된 지역
 }
 
 export interface CurtailmentData {

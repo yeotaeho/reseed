@@ -4,10 +4,14 @@ from sqlalchemy.orm import Session
 from typing import Optional
 from pydantic import BaseModel, Field
 import sys
+import logging
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 # re100 도메인 경로 추가
-project_root = Path(__file__).parent.parent.parent.parent
+# app/api/v1/re100/surplus_router.py에서 프로젝트 루트까지 5단계 올라가야 함
+project_root = Path(__file__).parent.parent.parent.parent.parent
 re100_domain = str(project_root / "app" / "domain" / "re100")
 # re100_domain을 sys.path의 맨 앞에 추가 (Python 3.13 호환성)
 if re100_domain in sys.path:
@@ -28,6 +32,7 @@ for module_name in modules_to_remove:
 from bases.re100_bases import get_db
 from services.surplus_service import SurplusService
 from repository.power_capacity_repository import PowerCapacityRepository
+# RE100Orchestrator는 동적 import로 처리 (함수 내부에서)
 
 router = APIRouter(prefix="/api/v1/surplus", tags=["surplus"])
 
@@ -84,7 +89,7 @@ class ErrorResponse(BaseModel):
     계산된 잉여 전력이 0보다 크면 energy_status 테이블에 자동 저장됩니다.
     """
 )
-def calculate_wind_surplus(
+async def calculate_wind_surplus(
     region_name: str,
     wind_speed: float = Query(..., description="풍속 (m/s)", ge=0, le=50),
     current_demand: Optional[float] = Query(None, description="현재 전력 수요 (MW, 선택사항)", ge=0),
@@ -92,15 +97,60 @@ def calculate_wind_surplus(
     save_to_db: bool = Query(True, description="DB 저장 여부"),
     db: Session = Depends(get_db)
 ):
-    """풍력 발전 잉여 전력 계산"""
-    service = SurplusService(db)
-    result = service.calculate_wind_surplus(
-        region_name,
-        wind_speed,
-        current_demand=current_demand,
-        save_to_db=save_to_db,
-        use_realtime_demand=use_realtime_demand
-    )
+    """
+    풍력 발전 잉여 전력 계산
+    
+    오케스트레이터를 통해 처리:
+    1. 오케스트레이터가 계산 타입 결정
+    2. 적절한 서비스로 라우팅
+    3. 결과 반환
+    """
+    # 오케스트레이터를 통한 처리
+    try:
+        # RE100 도메인 경로를 sys.path 맨 앞에 확실히 배치
+        re100_domain_str = str(re100_domain)
+        if re100_domain_str in sys.path:
+            sys.path.remove(re100_domain_str)
+        sys.path.insert(0, re100_domain_str)
+        
+        # orchestrator 패키지 및 모든 하위 모듈 캐시 제거
+        modules_to_remove = []
+        for module_name in list(sys.modules.keys()):
+            if module_name == 'orchestrator' or module_name.startswith('orchestrator.'):
+                modules_to_remove.append(module_name)
+        for module_name in modules_to_remove:
+            try:
+                del sys.modules[module_name]
+            except KeyError:
+                pass
+        
+        from orchestrator import RE100Orchestrator
+        orchestrator = RE100Orchestrator(db)
+        
+        request_data = {
+            "region_name": region_name,
+            "wind_speed": wind_speed,
+            "current_demand": current_demand,
+            "save_to_db": save_to_db,
+            "use_realtime_demand": use_realtime_demand
+        }
+        
+        result = await orchestrator.process_surplus_calculation(
+            request_data,
+            calculation_type="wind"
+        )
+    except (ImportError, AttributeError) as e:
+        logger.warning(f"오케스트레이터 import 실패, 기존 서비스로 진행: {e}")
+        # 폴백: 기존 서비스 사용
+        from services.surplus_service import SurplusService
+        service = SurplusService(db)
+        result = service.calculate_wind_surplus(
+            region_name,
+            wind_speed,
+            current_demand=current_demand,
+            save_to_db=save_to_db,
+            use_realtime_demand=use_realtime_demand
+        )
     
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
@@ -124,7 +174,7 @@ def calculate_wind_surplus(
     계산된 잉여 전력이 0보다 크면 energy_status 테이블에 자동 저장됩니다.
     """
 )
-def calculate_solar_surplus(
+async def calculate_solar_surplus(
     region_name: str,
     irradiance: float = Query(..., description="일사량 (W/m²)", ge=0, le=1500),
     current_demand: Optional[float] = Query(None, description="현재 전력 수요 (MW, 선택사항)", ge=0),
@@ -133,16 +183,58 @@ def calculate_solar_surplus(
     save_to_db: bool = Query(True, description="DB 저장 여부"),
     db: Session = Depends(get_db)
 ):
-    """태양광 발전 잉여 전력 계산"""
-    service = SurplusService(db)
-    result = service.calculate_solar_surplus(
-        region_name,
-        irradiance,
-        current_demand=current_demand,
-        cloud_cover=cloud_cover,
-        save_to_db=save_to_db,
-        use_realtime_demand=use_realtime_demand
-    )
+    """
+    태양광 발전 잉여 전력 계산
+    
+    오케스트레이터를 통해 처리
+    """
+    # 오케스트레이터를 통한 처리
+    try:
+        # RE100 도메인 경로를 sys.path 맨 앞에 확실히 배치
+        re100_domain_str = str(re100_domain)
+        if re100_domain_str in sys.path:
+            sys.path.remove(re100_domain_str)
+        sys.path.insert(0, re100_domain_str)
+        
+        # orchestrator 패키지 및 모든 하위 모듈 캐시 제거
+        modules_to_remove = []
+        for module_name in list(sys.modules.keys()):
+            if module_name == 'orchestrator' or module_name.startswith('orchestrator.'):
+                modules_to_remove.append(module_name)
+        for module_name in modules_to_remove:
+            try:
+                del sys.modules[module_name]
+            except KeyError:
+                pass
+        
+        from orchestrator import RE100Orchestrator
+        orchestrator = RE100Orchestrator(db)
+        
+        request_data = {
+            "region_name": region_name,
+            "irradiance": irradiance,
+            "current_demand": current_demand,
+            "cloud_cover": cloud_cover,
+            "save_to_db": save_to_db,
+            "use_realtime_demand": use_realtime_demand
+        }
+        
+        result = await orchestrator.process_surplus_calculation(
+            request_data,
+            calculation_type="solar"
+        )
+    except (ImportError, AttributeError) as e:
+        logger.warning(f"오케스트레이터 import 실패, 기존 서비스로 진행: {e}")
+        # 폴백: 기존 서비스 사용
+        service = SurplusService(db)
+        result = service.calculate_solar_surplus(
+            region_name,
+            irradiance,
+            current_demand=current_demand,
+            cloud_cover=cloud_cover,
+            save_to_db=save_to_db,
+            use_realtime_demand=use_realtime_demand
+        )
     
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
@@ -198,7 +290,7 @@ def get_solar_regions(db: Session = Depends(get_db)):
     응답에는 풍력과 태양광의 상세 정보도 포함됩니다.
     """
 )
-def calculate_combined_surplus(
+async def calculate_combined_surplus(
     region_name: str,
     wind_speed: float = Query(..., description="풍속 (m/s)", ge=0, le=50),
     irradiance: float = Query(..., description="일사량 (W/m²)", ge=0, le=1500),
@@ -208,17 +300,60 @@ def calculate_combined_surplus(
     save_to_db: bool = Query(True, description="DB 저장 여부"),
     db: Session = Depends(get_db)
 ):
-    """풍력과 태양광 합산 잉여 전력 계산"""
-    service = SurplusService(db)
-    result = service.calculate_combined_surplus(
-        region_name,
-        wind_speed,
-        irradiance,
-        current_demand=current_demand,
-        cloud_cover=cloud_cover,
-        save_to_db=save_to_db,
-        use_realtime_demand=use_realtime_demand
-    )
+    """
+    풍력과 태양광 합산 잉여 전력 계산
+    
+    오케스트레이터를 통해 처리
+    """
+    # 오케스트레이터를 통한 처리
+    try:
+        # RE100 도메인 경로를 sys.path 맨 앞에 확실히 배치
+        re100_domain_str = str(re100_domain)
+        if re100_domain_str in sys.path:
+            sys.path.remove(re100_domain_str)
+        sys.path.insert(0, re100_domain_str)
+        
+        # orchestrator 패키지 및 모든 하위 모듈 캐시 제거
+        modules_to_remove = []
+        for module_name in list(sys.modules.keys()):
+            if module_name == 'orchestrator' or module_name.startswith('orchestrator.'):
+                modules_to_remove.append(module_name)
+        for module_name in modules_to_remove:
+            try:
+                del sys.modules[module_name]
+            except KeyError:
+                pass
+        
+        from orchestrator import RE100Orchestrator
+        orchestrator = RE100Orchestrator(db)
+        
+        request_data = {
+            "region_name": region_name,
+            "wind_speed": wind_speed,
+            "irradiance": irradiance,
+            "current_demand": current_demand,
+            "cloud_cover": cloud_cover,
+            "save_to_db": save_to_db,
+            "use_realtime_demand": use_realtime_demand
+        }
+        
+        result = await orchestrator.process_surplus_calculation(
+            request_data,
+            calculation_type="combined"
+        )
+    except (ImportError, AttributeError) as e:
+        logger.warning(f"오케스트레이터 import 실패, 기존 서비스로 진행: {e}")
+        # 폴백: 기존 서비스 사용
+        service = SurplusService(db)
+        result = service.calculate_combined_surplus(
+            region_name,
+            wind_speed,
+            irradiance,
+            current_demand=current_demand,
+            cloud_cover=cloud_cover,
+            save_to_db=save_to_db,
+            use_realtime_demand=use_realtime_demand
+        )
     
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])

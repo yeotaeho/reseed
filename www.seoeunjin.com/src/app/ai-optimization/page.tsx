@@ -8,21 +8,21 @@ import { useOptimizationStore } from '@/store/optimizationStore';
 import { useHydrogenStore } from '@/store/hydrogenStore';
 import { useBiocharStore } from '@/store/biocharStore';
 import { useEnergyStore } from '@/store/energyStore';
-import { TrendingUp, Target, AlertCircle, CheckCircle, Zap, Droplet, Leaf, Battery, Database, Download, FileJson, FileSpreadsheet, Code, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { TrendingUp, Target, AlertCircle, CheckCircle, Zap, Droplet, Leaf, Battery, Database, Download, FileJson, FileSpreadsheet, Code, ChevronDown, ChevronUp, Info, Save } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, PieChart, Pie, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 
 export default function AIOptimizationPage() {
   const { decision, input, fetchOptimizationData, syncFromTabs } = useOptimizationStore();
   const { electrolyzerStatus, hydrogenPrice, optimizationInput: hydrogenOptimizationInput } = useHydrogenStore();
   const { systemStatus, carbonRemovalImpact, biocharValue, optimizationInput: biocharOptimizationInput } = useBiocharStore();
-  const { optimizationInput: energyOptimizationInput } = useEnergyStore();
+  const { optimizationInput: energyOptimizationInput, selectedRegion } = useEnergyStore();
 
   // localStorage에서 읽어온 데이터를 state로 관리 (hydration 오류 방지)
   const [hydrogenHistory, setHydrogenHistory] = useState<any>(null);
   const [biocharHistory, setBiocharHistory] = useState<any>(null);
   const [energyHistory, setEnergyHistory] = useState<any>(null);
   const [isClient, setIsClient] = useState(false);
-  
+
   // 학습 데이터 생성 관련 state
   const [showTrainingData, setShowTrainingData] = useState<boolean>(false);
   const [showInputData, setShowInputData] = useState<boolean>(false);
@@ -31,7 +31,7 @@ export default function AIOptimizationPage() {
   useEffect(() => {
     fetchOptimizationData();
     setIsClient(true);
-    
+
     // 클라이언트에서만 localStorage 읽기
     try {
       const h2History = JSON.parse(localStorage.getItem('hydrogen_history') || '[]');
@@ -59,33 +59,33 @@ export default function AIOptimizationPage() {
         syncFromTabs();
       }
     };
-    
+
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
   }, [isClient, syncFromTabs]);
 
   // 옵션별 점수 데이터 (Bar Chart용)
   const scoreData = decision ? [
-    { 
-      option: '전력 판매', 
+    {
+      option: '전력 판매',
       score: decision.scores.sell === -Infinity ? 0 : decision.scores.sell / 1000000, // 백만원 단위로 정규화
       color: '#94a3b8',
       selected: decision.decision.sell > 0,
     },
-    { 
-      option: '수소', 
+    {
+      option: '수소',
       score: decision.scores.hydrogen === -Infinity ? 0 : decision.scores.hydrogen / 1000000,
       color: '#0ea5e9',
       selected: decision.decision.hydrogen > 0,
     },
-    { 
-      option: '바이오차', 
+    {
+      option: '바이오차',
       score: decision.scores.biochar === -Infinity ? 0 : decision.scores.biochar / 1000000,
       color: '#22c55e',
       selected: decision.decision.biochar > 0,
     },
-    { 
-      option: '저장', 
+    {
+      option: '저장',
       score: decision.scores.storage === -Infinity ? 0 : decision.scores.storage / 1000000,
       color: '#fb923c',
       selected: decision.decision.storage > 0,
@@ -164,7 +164,7 @@ export default function AIOptimizationPage() {
         )}
 
         {/* 그린수소 및 바이오차 결과 표시 */}
-          <Card className="mb-8 border border-border bg-card">
+        <Card className="mb-8 border border-border bg-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <TrendingUp className="h-5 w-5 text-foreground" />
@@ -280,7 +280,7 @@ export default function AIOptimizationPage() {
                       </span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div 
+                      <div
                         className="bg-blue-600 h-3 rounded-full transition-all duration-500"
                         style={{ width: `${decision.decision.hydrogen * 100}%` }}
                       />
@@ -290,7 +290,7 @@ export default function AIOptimizationPage() {
                     </p>
                   </div>
                 )}
-                
+
                 {/* 바이오차 */}
                 {decision.decision.biochar > 0 && (
                   <div className="space-y-2">
@@ -304,7 +304,7 @@ export default function AIOptimizationPage() {
                       </span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div 
+                      <div
                         className="bg-emerald-600 h-3 rounded-full transition-all duration-500"
                         style={{ width: `${decision.decision.biochar * 100}%` }}
                       />
@@ -314,7 +314,7 @@ export default function AIOptimizationPage() {
                     </p>
                   </div>
                 )}
-                
+
                 {/* 배터리 저장 */}
                 {decision.decision.storage > 0 && (
                   <div className="space-y-2">
@@ -328,7 +328,7 @@ export default function AIOptimizationPage() {
                       </span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div 
+                      <div
                         className="bg-orange-600 h-3 rounded-full transition-all duration-500"
                         style={{ width: `${decision.decision.storage * 100}%` }}
                       />
@@ -352,7 +352,7 @@ export default function AIOptimizationPage() {
                       </span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div 
+                      <div
                         className="bg-purple-600 h-3 rounded-full transition-all duration-500"
                         style={{ width: `${decision.decision.sell * 100}%` }}
                       />
@@ -369,7 +369,7 @@ export default function AIOptimizationPage() {
                     현재 배분된 옵션이 없습니다. 제약 조건을 확인해주세요.
                   </div>
                 )}
-                
+
                 {/* 배분 근거 설명 */}
                 <div className="mt-6 pt-6 border-t border-border bg-muted/30 rounded-lg p-4">
                   <h5 className="text-sm font-semibold text-foreground mb-3">배분 근거</h5>
@@ -380,12 +380,12 @@ export default function AIOptimizationPage() {
                       { name: '바이오차', score: decision.scores.biochar, ratio: decision.decision.biochar },
                       { name: '배터리 저장', score: decision.scores.storage, ratio: decision.decision.storage },
                     ].filter(item => item.score !== -Infinity);
-                    
+
                     const maxScore = Math.max(...validScores.map(s => s.score));
                     const threshold = maxScore * 0.95;
                     const closeOptions = validScores.filter(s => s.score >= threshold);
                     const isSingleChoice = closeOptions.length === 1;
-                    
+
                     return (
                       <div className="space-y-3 text-sm">
                         <div>
@@ -397,16 +397,16 @@ export default function AIOptimizationPage() {
                             최고 점수: {(maxScore / 1000000).toLocaleString('ko-KR')}M 원 (백만원 단위)
                           </div>
                         </div>
-                        
+
                         <div>
                           <span className="font-medium text-foreground">결정 방식: </span>
                           <span className="text-muted-foreground">
-                            {isSingleChoice 
-                              ? `단일 선택 (최고 점수 옵션 압도적 우위)` 
+                            {isSingleChoice
+                              ? `단일 선택 (최고 점수 옵션 압도적 우위)`
                               : `분할 배분 (${closeOptions.length}개 옵션 점수 근접, 점수 비율 기반 배분)`}
                           </span>
                         </div>
-                        
+
                         <div>
                           <span className="font-medium text-foreground">옵션별 점수:</span>
                           <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
@@ -421,7 +421,7 @@ export default function AIOptimizationPage() {
                             ))}
                           </div>
                         </div>
-                        
+
                         {!isSingleChoice && (
                           <div className="text-xs text-muted-foreground pt-2 border-t border-border">
                             * 분할 기준: 최고 점수의 95% 이상인 옵션들을 점수 비율에 따라 배분
@@ -509,14 +509,14 @@ export default function AIOptimizationPage() {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="option" />
                   <YAxis label={{ value: '점수 (백만원)', angle: -90, position: 'insideLeft' }} />
-                  <Tooltip 
+                  <Tooltip
                     formatter={(value: number) => `${value.toFixed(1)}M 원`}
                   />
                   <Legend />
                   <Bar dataKey="score">
                     {scoreData.map((entry, index) => (
-                      <Cell 
-                        key={`cell-${index}`} 
+                      <Cell
+                        key={`cell-${index}`}
                         fill={entry.selected ? entry.color : '#94a3b8'}
                         stroke={entry.selected ? entry.color : '#94a3b8'}
                         strokeWidth={entry.selected ? 3 : 1}
@@ -568,11 +568,11 @@ export default function AIOptimizationPage() {
                       '배터리': decision.reason_codes.filter(code => code.includes('BATTERY') || code.includes('STORAGE') || code.includes('FUTURE')).length,
                       '기타': decision.reason_codes.filter(code => !code.includes('SMP') && !code.includes('H2') && !code.includes('HYDROGEN') && !code.includes('CARBON') && !code.includes('BIOMASS') && !code.includes('BATTERY') && !code.includes('STORAGE') && !code.includes('FUTURE')).length,
                     };
-                    
+
                     const chartData = Object.entries(categories)
                       .filter(([_, count]) => count > 0)
                       .map(([name, value]) => ({ name, value }));
-                    
+
                     return (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         {/* Pie Chart */}
@@ -597,7 +597,7 @@ export default function AIOptimizationPage() {
                             </PieChart>
                           </ResponsiveContainer>
                         </div>
-                        
+
                         {/* Bar Chart */}
                         <div>
                           <ResponsiveContainer width="100%" height={200}>
@@ -618,7 +618,7 @@ export default function AIOptimizationPage() {
                     );
                   })()}
                 </div>
-                
+
                 {/* 주요 결정 요인 목록 */}
                 <div>
                   <h4 className="text-sm font-medium text-muted-foreground mb-4 uppercase tracking-wide">주요 결정 요인</h4>
@@ -634,7 +634,7 @@ export default function AIOptimizationPage() {
                     ))}
                   </div>
                 </div>
-                
+
                 {/* 제약 조건 - 레이더 차트 */}
                 <div className="pt-6 border-t border-border">
                   <h4 className="text-sm font-medium text-muted-foreground mb-4 uppercase tracking-wide">제약 조건 평가</h4>
@@ -666,7 +666,7 @@ export default function AIOptimizationPage() {
                         </RadarChart>
                       </ResponsiveContainer>
                     </div>
-                    
+
                     {/* 제약 조건 상세 */}
                     <div className="space-y-3">
                       <div className={`p-4 rounded-lg border ${decision.scores.hydrogen === -Infinity ? 'border-destructive/30 bg-destructive/5' : 'border-border bg-card'}`}>
@@ -742,219 +742,314 @@ export default function AIOptimizationPage() {
               </div>
             </CardHeader>
             {showTrainingData && (
-            <CardContent className="space-y-6">
-              {/* 입력 데이터 (각 탭에서 받은 값) */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    <Code className="h-4 w-4" />
-                    입력 데이터 (Input)
-                  </h3>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowInputData(!showInputData)}
-                    className="text-xs"
-                  >
-                    {showInputData ? '접기' : '펼치기'}
-                  </Button>
-                </div>
-                {showInputData && (
-                  <div className="bg-muted p-4 rounded-lg border border-border mb-4">
-                    <div className="space-y-4">
-                      {/* 재생에너지 탭 입력 - 전체 데이터 */}
-                      <div>
-                        <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">재생에너지 탭 (전체 출력값)</h4>
-                        <div className="space-y-2 mb-2">
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">1. OptimizationInput (최적화 알고리즘용)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(energyOptimizationInput || {
-                                timestamp: new Date().toISOString(),
-                                forecast_excess_power: 0,
-                                wind_suitability: 'moderate',
-                                solar_suitability: 'moderate',
-                                confidence_score: 0.5,
-                                surplus_duration_hours: 0,
-                              }, null, 2)}
-                            </pre>
+              <CardContent className="space-y-6">
+                {/* 입력 데이터 (각 탭에서 받은 값) */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                      <Code className="h-4 w-4" />
+                      입력 데이터 (Input)
+                    </h3>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowInputData(!showInputData)}
+                      className="text-xs"
+                    >
+                      {showInputData ? '접기' : '펼치기'}
+                    </Button>
+                  </div>
+                  {showInputData && (
+                    <div className="bg-muted p-4 rounded-lg border border-border mb-4">
+                      <div className="space-y-4">
+                        {/* 재생에너지 탭 입력 - 전체 데이터 */}
+                        <div>
+                          <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">재생에너지 탭 (전체 출력값)</h4>
+                          <div className="space-y-2 mb-2">
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">1. OptimizationInput (최적화 알고리즘용)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(energyOptimizationInput || {
+                                  timestamp: new Date().toISOString(),
+                                  forecast_excess_power: 0,
+                                  wind_suitability: 'moderate',
+                                  solar_suitability: 'moderate',
+                                  confidence_score: 0.5,
+                                  surplus_duration_hours: 0,
+                                }, null, 2)}
+                              </pre>
+                            </div>
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(energyHistory?.outputData || {
+                                  option: 'renewable_energy',
+                                  surplus_power_mw: 0,
+                                  surplus_power_kwh: 0,
+                                  surplus_duration_hours: 0,
+                                  wind_capacity: 0,
+                                  solar_capacity: 0,
+                                  current_wind_generation: 0,
+                                  current_solar_generation: 0,
+                                  wind_suitability: 'moderate',
+                                  solar_suitability: 'moderate',
+                                }, null, 2)}
+                              </pre>
+                            </div>
                           </div>
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(energyHistory?.outputData || {
-                                option: 'renewable_energy',
-                                surplus_power_mw: 0,
-                                surplus_power_kwh: 0,
-                                surplus_duration_hours: 0,
-                                wind_capacity: 0,
-                                solar_capacity: 0,
-                                current_wind_generation: 0,
-                                current_solar_generation: 0,
-                                wind_suitability: 'moderate',
-                                solar_suitability: 'moderate',
-                              }, null, 2)}
-                            </pre>
-                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            💡 재생에너지 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
+                          </p>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          💡 재생에너지 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
-                        </p>
-                      </div>
-                      
-                      {/* 그린수소 탭 입력 - 전체 데이터 */}
-                      <div>
-                        <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">그린수소 탭 (전체 출력값)</h4>
-                        <div className="space-y-2 mb-2">
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">1. HydrogenOptimizationInput (최적화 알고리즘용)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(hydrogenOptimizationInput || {
-                                option: 'green_hydrogen',
-                                max_consumable_power: 0,
-                                h2_yield_kg_per_mwh: 0,
-                                economic_value_score: 0,
-                                carbon_reduction_score: 0,
-                                constraints: { storage_limit: false },
-                              }, null, 2)}
-                            </pre>
+
+                        {/* 그린수소 탭 입력 - 전체 데이터 */}
+                        <div>
+                          <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">그린수소 탭 (전체 출력값)</h4>
+                          <div className="space-y-2 mb-2">
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">1. HydrogenOptimizationInput (최적화 알고리즘용)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(hydrogenOptimizationInput || {
+                                  option: 'green_hydrogen',
+                                  max_consumable_power: 0,
+                                  h2_yield_kg_per_mwh: 0,
+                                  economic_value_score: 0,
+                                  carbon_reduction_score: 0,
+                                  constraints: { storage_limit: false },
+                                }, null, 2)}
+                              </pre>
+                            </div>
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(hydrogenHistory?.outputData || {
+                                  option: 'hydrogen',
+                                  max_h2_kg: 0,
+                                  daily_h2_production_kg: 0,
+                                  economic_value: 0,
+                                  h2_price: 0,
+                                  electrolyzer_type: 'alkaline',
+                                  electrolyzer_efficiency: 0,
+                                  h2_conversion_efficiency: 0,
+                                  h2_yield_kg_per_mwh: 0,
+                                  usable_power_mw: 0,
+                                  surplus_power_mw: 0,
+                                  h2_storage_level: 0,
+                                  h2_storage_capacity: 0,
+                                  constraints: {},
+                                }, null, 2)}
+                              </pre>
+                            </div>
                           </div>
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(hydrogenHistory?.outputData || {
-                                option: 'hydrogen',
-                                max_h2_kg: 0,
-                                daily_h2_production_kg: 0,
-                                economic_value: 0,
-                                h2_price: 0,
-                                electrolyzer_type: 'alkaline',
-                                electrolyzer_efficiency: 0,
-                                h2_conversion_efficiency: 0,
-                                h2_yield_kg_per_mwh: 0,
-                                usable_power_mw: 0,
-                                surplus_power_mw: 0,
-                                h2_storage_level: 0,
-                                h2_storage_capacity: 0,
-                                constraints: {},
-                              }, null, 2)}
-                            </pre>
-                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            💡 그린수소 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
+                          </p>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          💡 그린수소 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
-                        </p>
-                      </div>
-                      
-                      {/* 바이오차 탭 입력 - 전체 데이터 */}
-                      <div>
-                        <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">바이오차 탭 (전체 출력값)</h4>
-                        <div className="space-y-2 mb-2">
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">1. BiocharOptimizationInput (최적화 알고리즘용)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(biocharOptimizationInput || {
-                                option: 'biochar',
-                                carbon_removal_score: 0,
-                                economic_value_score: 0,
-                                operational_feasibility: false,
-                                constraints: { biomass_availability: false },
-                              }, null, 2)}
-                            </pre>
+
+                        {/* 바이오차 탭 입력 - 전체 데이터 */}
+                        <div>
+                          <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">바이오차 탭 (전체 출력값)</h4>
+                          <div className="space-y-2 mb-2">
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">1. BiocharOptimizationInput (최적화 알고리즘용)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(biocharOptimizationInput || {
+                                  option: 'biochar',
+                                  carbon_removal_score: 0,
+                                  economic_value_score: 0,
+                                  operational_feasibility: false,
+                                  constraints: { biomass_availability: false },
+                                }, null, 2)}
+                              </pre>
+                            </div>
+                            <div className="bg-card p-3 rounded border border-border">
+                              <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
+                              <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                                {JSON.stringify(biocharHistory?.outputData || {
+                                  option: 'biochar',
+                                  operation_mode: 'mixed',
+                                  biomass_input: 0,
+                                  pyrolysis_temperature: 0,
+                                  biochar_yield: 0,
+                                  carbon_removal_tco2: 0,
+                                  economic_value: 0,
+                                  carbon_credit_value: 0,
+                                  biochar_sale_value: 0,
+                                  operating_cost: 0,
+                                  net_value: 0,
+                                  biochar_score: 0,
+                                  surplus_power_mw: 0,
+                                  forecast_surplus_hours: 0,
+                                  smp: 0,
+                                  power_based_capacity: 0,
+                                  equipment_capacity: 0,
+                                  biomass_available: false,
+                                  max_power_input_mw: 0,
+                                  conversion_efficiency: 0,
+                                  carbon_removal_factor: 0,
+                                  carbon_credit_price: 0,
+                                  biochar_operating_cost: 0,
+                                }, null, 2)}
+                              </pre>
+                            </div>
                           </div>
-                          <div className="bg-card p-3 rounded border border-border">
-                            <div className="text-xs font-semibold text-muted-foreground mb-1">2. 전체 OutputData (저장된 전체 데이터)</div>
-                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                              {JSON.stringify(biocharHistory?.outputData || {
-                                option: 'biochar',
-                                operation_mode: 'mixed',
-                                biomass_input: 0,
-                                pyrolysis_temperature: 0,
-                                biochar_yield: 0,
-                                carbon_removal_tco2: 0,
-                                economic_value: 0,
-                                carbon_credit_value: 0,
-                                biochar_sale_value: 0,
-                                operating_cost: 0,
-                                net_value: 0,
-                                biochar_score: 0,
-                                surplus_power_mw: 0,
-                                forecast_surplus_hours: 0,
-                                smp: 0,
-                                power_based_capacity: 0,
-                                equipment_capacity: 0,
-                                biomass_available: false,
-                                max_power_input_mw: 0,
-                                conversion_efficiency: 0,
-                                carbon_removal_factor: 0,
-                                carbon_credit_price: 0,
-                                biochar_operating_cost: 0,
-                              }, null, 2)}
-                            </pre>
-                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            💡 바이오차 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
+                          </p>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          💡 바이오차 탭에서 "결과 저장" 버튼을 눌러야 이 데이터가 업데이트됩니다.
-                        </p>
-                      </div>
-                      
-                      {/* 통합 입력 (OptimizationInput) - 최적화 알고리즘에 실제로 전달되는 통합 데이터 */}
-                      <div>
-                        <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">통합 입력 (OptimizationInput)</h4>
-                        <p className="text-xs text-muted-foreground mb-2">
-                          위 세 탭의 데이터를 통합하여 최적화 알고리즘에 전달되는 최종 입력값
-                        </p>
-                        <div className="bg-card p-3 rounded border border-border">
-                          <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                            {JSON.stringify(input, null, 2)}
-                          </pre>
+
+                        {/* 통합 입력 (OptimizationInput) - 최적화 알고리즘에 실제로 전달되는 통합 데이터 */}
+                        <div>
+                          <h4 className="text-xs font-semibold text-muted-foreground mb-2 uppercase">통합 입력 (OptimizationInput)</h4>
+                          <p className="text-xs text-muted-foreground mb-2">
+                            위 세 탭의 데이터를 통합하여 최적화 알고리즘에 전달되는 최종 입력값
+                          </p>
+                          <div className="bg-card p-3 rounded border border-border">
+                            <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                              {JSON.stringify(input, null, 2)}
+                            </pre>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 출력 데이터 (최적화 결과) */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    <Target className="h-4 w-4" />
-                    출력 데이터 (Output)
-                  </h3>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowOutputData(!showOutputData)}
-                    className="text-xs"
-                  >
-                    {showOutputData ? '접기' : '펼치기'}
-                  </Button>
+                  )}
                 </div>
-                {showOutputData && (
+
+                {/* 출력 데이터 (최적화 결과) */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                      <Target className="h-4 w-4" />
+                      출력 데이터 (Output)
+                    </h3>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowOutputData(!showOutputData)}
+                      className="text-xs"
+                    >
+                      {showOutputData ? '접기' : '펼치기'}
+                    </Button>
+                  </div>
+                  {showOutputData && (
+                    <div className="bg-muted p-4 rounded-lg border border-border mb-4">
+                      <div className="bg-card p-3 rounded border border-border">
+                        <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
+                          {JSON.stringify(decision, null, 2)}
+                        </pre>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 학습 데이터 형식 (입력-출력 쌍) */}
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                    <Database className="h-4 w-4" />
+                    학습 데이터 형식 (Training Data Format)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    각 탭의 전체 출력값과 최적화 결과를 포함한 완전한 학습 데이터 형식
+                  </p>
                   <div className="bg-muted p-4 rounded-lg border border-border mb-4">
                     <div className="bg-card p-3 rounded border border-border">
                       <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                        {JSON.stringify(decision, null, 2)}
+                        {JSON.stringify({
+                          id: `training_${Date.now()}`,
+                          timestamp: new Date().toISOString(),
+                          // 각 탭의 원본 출력값 (전체 데이터)
+                          source_inputs: {
+                            renewable_energy: energyOptimizationInput || null,
+                            green_hydrogen: hydrogenOptimizationInput || null,
+                            biochar: biocharOptimizationInput || null,
+                          },
+                          // 통합된 최적화 입력값
+                          integrated_input: input,
+                          // 최적화 알고리즘 출력값
+                          output: {
+                            decision: decision.decision,
+                            reason_codes: decision.reason_codes,
+                            scores: decision.scores,
+                            values: decision.values,
+                          },
+                          // 메타데이터
+                          metadata: {
+                            carbon_weight: 100000,
+                            source_tabs_available: {
+                              renewable_energy: !!energyOptimizationInput,
+                              green_hydrogen: !!hydrogenOptimizationInput,
+                              biochar: !!biocharOptimizationInput,
+                            },
+                          },
+                        }, null, 2)}
                       </pre>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
 
-              {/* 학습 데이터 형식 (입력-출력 쌍) */}
-              <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                  <Database className="h-4 w-4" />
-                  학습 데이터 형식 (Training Data Format)
-                </h3>
-                <p className="text-xs text-muted-foreground mb-3">
-                  각 탭의 전체 출력값과 최적화 결과를 포함한 완전한 학습 데이터 형식
-                </p>
-                <div className="bg-muted p-4 rounded-lg border border-border mb-4">
-                  <div className="bg-card p-3 rounded border border-border">
-                    <pre className="text-xs text-foreground whitespace-pre-wrap font-mono overflow-x-auto">
-                      {JSON.stringify({
+                {/* 저장 및 다운로드 버튼 */}
+                <div className="flex gap-3 pt-4 border-t border-border">
+                  <Button
+                    onClick={async () => {
+                      try {
+                        let apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+                        // 포트 8080을 8000으로 자동 수정
+                        if (apiUrl.includes(':8080')) {
+                          apiUrl = apiUrl.replace(':8080', ':8000');
+                          console.log('API URL 포트 자동 수정: 8080 → 8000');
+                        }
+
+                        // 지역 코드 결정 (selectedRegion에서 가져오거나 기본값 사용)
+                        let regionCode = 'KR-SU'; // 기본값: 수도권
+                        if (selectedRegion) {
+                          // 지역명을 region_code로 변환하는 매핑
+                          const regionMap: Record<string, string> = {
+                            '수도권': 'KR-SU',
+                            '강원': 'KR-GW',
+                            '충청': 'KR-CC',
+                            '호남': 'KR-HN',
+                            '경남': 'KR-GN',
+                            '제주': 'KR-JJ',
+                          };
+                          regionCode = regionMap[selectedRegion] || 'KR-SU';
+                        }
+
+                        console.log('최적화 실행 요청:', { region_code: regionCode });
+
+                        // 최적화 실행 API 호출
+                        const response = await fetch(`${apiUrl}/api/v1/optimization/run`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                          },
+                          body: JSON.stringify({
+                            region_code: regionCode,
+                          }),
+                        });
+
+                        if (!response.ok) {
+                          const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
+                          throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        console.log('최적화 실행 및 저장 성공:', result);
+
+                        alert(`최적화 결과가 성공적으로 저장되었습니다!\n지역: ${selectedRegion || '수도권'}\n행동: ${result.result?.action || 'N/A'}\n예상 수익: ${result.result?.expected_profit?.toLocaleString() || 0}원`);
+                      } catch (error) {
+                        console.error('최적화 실행 및 저장 실패:', error);
+                        alert(`최적화 실행 및 저장에 실패했습니다.\n오류: ${error instanceof Error ? error.message : String(error)}\n\n참고: 최적화를 실행하려면 다음 데이터가 필요합니다:\n- H2 시스템 설정\n- 최신 시장 데이터 (SMP, H2 가격)\n- 환경 설정 및 탄소배출권 가격`);
+                      }
+                    }}
+                    className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white"
+                  >
+                    <Save className="h-4 w-4" />
+                    저장
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      const trainingData = {
                         id: `training_${Date.now()}`,
                         timestamp: new Date().toISOString(),
                         // 각 탭의 원본 출력값 (전체 데이터)
@@ -981,190 +1076,153 @@ export default function AIOptimizationPage() {
                             biochar: !!biocharOptimizationInput,
                           },
                         },
-                      }, null, 2)}
-                    </pre>
+                      };
+
+                      const blob = new Blob([JSON.stringify(trainingData, null, 2)], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `training_data_${Date.now()}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="flex items-center gap-2"
+                    variant="outline"
+                  >
+                    <FileJson className="h-4 w-4" />
+                    JSON 다운로드 (전체 데이터)
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      // CSV 형식으로 변환 - 각 탭의 전체 데이터 포함
+                      const csvRows = [
+                        // 헤더 (각 탭의 주요 필드 + 통합 입력 + 출력)
+                        [
+                          // 재생에너지 탭
+                          're_forecast_excess_power',
+                          're_surplus_duration_hours',
+                          're_wind_suitability',
+                          're_solar_suitability',
+                          're_confidence_score',
+                          // 그린수소 탭
+                          'h2_max_consumable_power',
+                          'h2_yield_kg_per_mwh',
+                          'h2_economic_value_score',
+                          'h2_carbon_reduction_score',
+                          'h2_storage_limit',
+                          // 바이오차 탭
+                          'biochar_carbon_removal_score',
+                          'biochar_economic_value_score',
+                          'biochar_operational_feasibility',
+                          'biochar_biomass_available',
+                          // 통합 입력
+                          'surplus_power_kwh',
+                          'smp',
+                          'h2_conversion_efficiency',
+                          'h2_price',
+                          'h2_storage_level',
+                          'biomass_available',
+                          'biochar_conversion_rate',
+                          'carbon_credit_price',
+                          // 출력
+                          'decision_sell',
+                          'decision_hydrogen',
+                          'decision_biochar',
+                          'decision_storage',
+                          'score_sell',
+                          'score_hydrogen',
+                          'score_biochar',
+                          'score_storage',
+                          'value_sell',
+                          'value_hydrogen',
+                          'value_biochar',
+                          'value_storage',
+                          'reason_codes',
+                        ].join(','),
+                        // 데이터
+                        [
+                          // 재생에너지 탭
+                          energyOptimizationInput?.forecast_excess_power || 0,
+                          energyOptimizationInput?.surplus_duration_hours || 0,
+                          energyOptimizationInput?.wind_suitability || 'unknown',
+                          energyOptimizationInput?.solar_suitability || 'unknown',
+                          energyOptimizationInput?.confidence_score || 0,
+                          // 그린수소 탭
+                          hydrogenOptimizationInput?.max_consumable_power || 0,
+                          hydrogenOptimizationInput?.h2_yield_kg_per_mwh || 0,
+                          hydrogenOptimizationInput?.economic_value_score || 0,
+                          hydrogenOptimizationInput?.carbon_reduction_score || 0,
+                          hydrogenOptimizationInput?.constraints?.storage_limit ? 1 : 0,
+                          // 바이오차 탭
+                          biocharOptimizationInput?.carbon_removal_score || 0,
+                          biocharOptimizationInput?.economic_value_score || 0,
+                          biocharOptimizationInput?.operational_feasibility ? 1 : 0,
+                          biocharOptimizationInput?.constraints?.biomass_availability ? 1 : 0,
+                          // 통합 입력
+                          input.SurplusPower,
+                          input.SMP,
+                          input.H2_ConversionEfficiency,
+                          input.H2_Price,
+                          input.H2_StorageLevel,
+                          input.BiomassAvailable ? 1 : 0,
+                          input.Biochar_ConversionRate,
+                          input.CarbonCreditPrice,
+                          // 출력
+                          decision.decision.sell,
+                          decision.decision.hydrogen,
+                          decision.decision.biochar,
+                          decision.decision.storage,
+                          decision.scores.sell === -Infinity ? 0 : decision.scores.sell,
+                          decision.scores.hydrogen === -Infinity ? 0 : decision.scores.hydrogen,
+                          decision.scores.biochar === -Infinity ? 0 : decision.scores.biochar,
+                          decision.scores.storage === -Infinity ? 0 : decision.scores.storage,
+                          decision.values.sell,
+                          decision.values.hydrogen,
+                          decision.values.biochar,
+                          decision.values.storage,
+                          decision.reason_codes.join(';'),
+                        ].join(','),
+                      ];
+
+                      const csvContent = csvRows.join('\n');
+                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `training_data_${Date.now()}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="flex items-center gap-2"
+                    variant="outline"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    CSV 다운로드 (전체 데이터)
+                  </Button>
+                </div>
+
+                {/* 더미 데이터 생성 안내 */}
+                <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
+                  <h4 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
+                    <Info className="h-4 w-4" />
+                    더미 데이터 생성 방법
+                  </h4>
+                  <div className="text-xs text-muted-foreground space-y-2">
+                    <p>
+                      • 각 탭(재생에너지, 그린수소, 바이오차)에서 다양한 시나리오를 설정하고 "결과 저장" 버튼을 클릭하세요.
+                    </p>
+                    <p>
+                      • 각 시나리오마다 위의 "JSON 다운로드" 또는 "CSV 다운로드" 버튼을 눌러 학습 데이터를 수집하세요.
+                    </p>
+                    <p>
+                      • 수집된 데이터를 모아서 머신러닝 모델 학습에 사용할 수 있습니다.
+                    </p>
+                    <p className="text-primary font-semibold mt-2">
+                      💡 권장: 다양한 시나리오(잉여전력 0~200MW, SMP 50~150원/kWh, 바이오매스 유/무 등)를 생성하여 데이터셋을 구축하세요.
+                    </p>
                   </div>
                 </div>
-              </div>
-
-              {/* 다운로드 버튼 */}
-              <div className="flex gap-3 pt-4 border-t border-border">
-                <Button
-                  onClick={() => {
-                    const trainingData = {
-                      id: `training_${Date.now()}`,
-                      timestamp: new Date().toISOString(),
-                      // 각 탭의 원본 출력값 (전체 데이터)
-                      source_inputs: {
-                        renewable_energy: energyOptimizationInput || null,
-                        green_hydrogen: hydrogenOptimizationInput || null,
-                        biochar: biocharOptimizationInput || null,
-                      },
-                      // 통합된 최적화 입력값
-                      integrated_input: input,
-                      // 최적화 알고리즘 출력값
-                      output: {
-                        decision: decision.decision,
-                        reason_codes: decision.reason_codes,
-                        scores: decision.scores,
-                        values: decision.values,
-                      },
-                      // 메타데이터
-                      metadata: {
-                        carbon_weight: 100000,
-                        source_tabs_available: {
-                          renewable_energy: !!energyOptimizationInput,
-                          green_hydrogen: !!hydrogenOptimizationInput,
-                          biochar: !!biocharOptimizationInput,
-                        },
-                      },
-                    };
-                    
-                    const blob = new Blob([JSON.stringify(trainingData, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `training_data_${Date.now()}.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                  className="flex items-center gap-2"
-                  variant="outline"
-                >
-                  <FileJson className="h-4 w-4" />
-                  JSON 다운로드 (전체 데이터)
-                </Button>
-                <Button
-                  onClick={() => {
-                    // CSV 형식으로 변환 - 각 탭의 전체 데이터 포함
-                    const csvRows = [
-                      // 헤더 (각 탭의 주요 필드 + 통합 입력 + 출력)
-                      [
-                        // 재생에너지 탭
-                        're_forecast_excess_power',
-                        're_surplus_duration_hours',
-                        're_wind_suitability',
-                        're_solar_suitability',
-                        're_confidence_score',
-                        // 그린수소 탭
-                        'h2_max_consumable_power',
-                        'h2_yield_kg_per_mwh',
-                        'h2_economic_value_score',
-                        'h2_carbon_reduction_score',
-                        'h2_storage_limit',
-                        // 바이오차 탭
-                        'biochar_carbon_removal_score',
-                        'biochar_economic_value_score',
-                        'biochar_operational_feasibility',
-                        'biochar_biomass_available',
-                        // 통합 입력
-                        'surplus_power_kwh',
-                        'smp',
-                        'h2_conversion_efficiency',
-                        'h2_price',
-                        'h2_storage_level',
-                        'biomass_available',
-                        'biochar_conversion_rate',
-                        'carbon_credit_price',
-                        // 출력
-                        'decision_sell',
-                        'decision_hydrogen',
-                        'decision_biochar',
-                        'decision_storage',
-                        'score_sell',
-                        'score_hydrogen',
-                        'score_biochar',
-                        'score_storage',
-                        'value_sell',
-                        'value_hydrogen',
-                        'value_biochar',
-                        'value_storage',
-                        'reason_codes',
-                      ].join(','),
-                      // 데이터
-                      [
-                        // 재생에너지 탭
-                        energyOptimizationInput?.forecast_excess_power || 0,
-                        energyOptimizationInput?.surplus_duration_hours || 0,
-                        energyOptimizationInput?.wind_suitability || 'unknown',
-                        energyOptimizationInput?.solar_suitability || 'unknown',
-                        energyOptimizationInput?.confidence_score || 0,
-                        // 그린수소 탭
-                        hydrogenOptimizationInput?.max_consumable_power || 0,
-                        hydrogenOptimizationInput?.h2_yield_kg_per_mwh || 0,
-                        hydrogenOptimizationInput?.economic_value_score || 0,
-                        hydrogenOptimizationInput?.carbon_reduction_score || 0,
-                        hydrogenOptimizationInput?.constraints?.storage_limit ? 1 : 0,
-                        // 바이오차 탭
-                        biocharOptimizationInput?.carbon_removal_score || 0,
-                        biocharOptimizationInput?.economic_value_score || 0,
-                        biocharOptimizationInput?.operational_feasibility ? 1 : 0,
-                        biocharOptimizationInput?.constraints?.biomass_availability ? 1 : 0,
-                        // 통합 입력
-                        input.SurplusPower,
-                        input.SMP,
-                        input.H2_ConversionEfficiency,
-                        input.H2_Price,
-                        input.H2_StorageLevel,
-                        input.BiomassAvailable ? 1 : 0,
-                        input.Biochar_ConversionRate,
-                        input.CarbonCreditPrice,
-                        // 출력
-                        decision.decision.sell,
-                        decision.decision.hydrogen,
-                        decision.decision.biochar,
-                        decision.decision.storage,
-                        decision.scores.sell === -Infinity ? 0 : decision.scores.sell,
-                        decision.scores.hydrogen === -Infinity ? 0 : decision.scores.hydrogen,
-                        decision.scores.biochar === -Infinity ? 0 : decision.scores.biochar,
-                        decision.scores.storage === -Infinity ? 0 : decision.scores.storage,
-                        decision.values.sell,
-                        decision.values.hydrogen,
-                        decision.values.biochar,
-                        decision.values.storage,
-                        decision.reason_codes.join(';'),
-                      ].join(','),
-                    ];
-                    
-                    const csvContent = csvRows.join('\n');
-                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `training_data_${Date.now()}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                  className="flex items-center gap-2"
-                  variant="outline"
-                >
-                  <FileSpreadsheet className="h-4 w-4" />
-                  CSV 다운로드 (전체 데이터)
-                </Button>
-              </div>
-
-              {/* 더미 데이터 생성 안내 */}
-              <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                <h4 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-                  <Info className="h-4 w-4" />
-                  더미 데이터 생성 방법
-                </h4>
-                <div className="text-xs text-muted-foreground space-y-2">
-                  <p>
-                    • 각 탭(재생에너지, 그린수소, 바이오차)에서 다양한 시나리오를 설정하고 "결과 저장" 버튼을 클릭하세요.
-                  </p>
-                  <p>
-                    • 각 시나리오마다 위의 "JSON 다운로드" 또는 "CSV 다운로드" 버튼을 눌러 학습 데이터를 수집하세요.
-                  </p>
-                  <p>
-                    • 수집된 데이터를 모아서 머신러닝 모델 학습에 사용할 수 있습니다.
-                  </p>
-                  <p className="text-primary font-semibold mt-2">
-                    💡 권장: 다양한 시나리오(잉여전력 0~200MW, SMP 50~150원/kWh, 바이오매스 유/무 등)를 생성하여 데이터셋을 구축하세요.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
+              </CardContent>
             )}
           </Card>
         )}

@@ -2,15 +2,43 @@
 import logging
 from typing import Dict
 
+# 설정 파일에서 값 가져오기
+try:
+    from enums.config import (
+        WIND_CUT_IN_SPEED,
+        WIND_RATED_SPEED,
+        WIND_CUT_OUT_SPEED
+    )
+except ImportError:
+    # 상대 import 시도
+    try:
+        from ..enums.config import (
+            WIND_CUT_IN_SPEED,
+            WIND_RATED_SPEED,
+            WIND_CUT_OUT_SPEED
+        )
+    except ImportError:
+        # 절대 경로로 import 시도
+        import sys
+        from pathlib import Path
+        current_dir = Path(__file__).parent.parent
+        if str(current_dir) not in sys.path:
+            sys.path.insert(0, str(current_dir))
+        from enums.config import (
+            WIND_CUT_IN_SPEED,
+            WIND_RATED_SPEED,
+            WIND_CUT_OUT_SPEED
+        )
+
 logger = logging.getLogger(__name__)
 
 class WindCalculator:
     """풍력 발전량 계산기"""
     
-    # 풍력 발전기 표준 파라미터
-    CUT_IN_SPEED = 3.0  # m/s - 최소 작동 풍속
-    RATED_SPEED = 12.0  # m/s - 정격 풍속
-    CUT_OUT_SPEED = 25.0  # m/s - 최대 작동 풍속 (안전을 위해 중단)
+    # 설정 파일에서 가져온 값들
+    CUT_IN_SPEED = WIND_CUT_IN_SPEED
+    RATED_SPEED = WIND_RATED_SPEED
+    CUT_OUT_SPEED = WIND_CUT_OUT_SPEED
     
     @staticmethod
     def calculate_efficiency(wind_speed: float) -> float:

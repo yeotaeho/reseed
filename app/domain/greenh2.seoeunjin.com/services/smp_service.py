@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Optional, List, Dict
 import os
 import requests
+from pathlib import Path
 
 from bases.greenh2_bases import SessionLocal
 from repository.h2_repository import H2Repository
@@ -10,19 +11,42 @@ from enums.region_code import RegionCode
 
 logger = logging.getLogger(__name__)
 
+# Redis 클라이언트 import
+REDIS_AVAILABLE = False
+try:
+    import sys
+    project_root = Path(__file__).parent.parent.parent.parent.parent
+    config_path = str(project_root / "app" / "config")
+    if config_path not in sys.path:
+        sys.path.insert(0, config_path)
+    from redis_client import get_cache, set_cache
+    REDIS_AVAILABLE = True
+    logger.info("✅ Redis 클라이언트 로드 성공 (smp_service)")
+except ImportError as e:
+    logger.warning(f"Redis 클라이언트를 불러올 수 없습니다. 로컬 캐시만 사용합니다: {str(e)}")
+except Exception as e:
+    logger.warning(f"Redis 초기화 오류: {str(e)}")
+
 # 공공데이터포털 API 설정
 # 한국전력거래소_계통한계가격 및 수요예측(하루전 발전계획용) API 사용
 # https://www.data.go.kr/data/15131225/openapi.do
-API_BASE_URL = os.getenv(
-    "KPX_API_BASE_URL",
-    "http://apis.data.go.kr/B552552/SmpForecastService/getSmpForecast"  # 새 API
-)
-API_KEY = os.getenv("KPX_API_KEY", os.getenv("KEPCO_SERVICE_KEY", "YOUR_API_KEY_HERE"))  # 환경변수에서 API 키 로드
+# re100 도메인과 동일한 API 사용
+API_BASE_URL = os.getenv("KEPCO_API_BASE_URL", "")
+API_KEY = os.getenv("KEPCO_SERVICE_KEY", "")
+
+# 캐시 설정
+SMP_CACHE_DURATION = 3600  # 1시간 (SMP는 시간별로 변경)
+
+# 환경 변수 확인
+if not API_BASE_URL:
+    logger.warning("⚠️ KEPCO_API_BASE_URL이 .env 파일에 설정되지 않았습니다.")
+if not API_KEY:
+    logger.warning("⚠️ KEPCO_SERVICE_KEY가 .env 파일에 설정되지 않았습니다.")
 
 
 def fetch_smp_from_api(date: Optional[datetime] = None, area: str = "육지") -> List[Dict]:
     """
-    공공데이터포털 API를 통해 SMP 및 수요예측 데이터를 가져옵니다.
+    공공데이터포털 API를 통해 SMP 및 수요예측 데이터를 가져옵니다 (Redis 캐싱 지원).
     https://www.data.go.kr/data/15131225/openapi.do
     
     Args:
@@ -43,6 +67,22 @@ def fetch_smp_from_api(date: Optional[datetime] = None, area: str = "육지") ->
     """
     if date is None:
         date = datetime.now()
+    
+    # Redis 캐시 확인
+    cache_key = f"smp:{date.strftime('%Y%m%d')}:{area}"
+    if REDIS_AVAILABLE:
+        try:
+            cached_data = get_cache(cache_key)
+            if cached_data is not None:
+                logger.info(f"Redis에서 캐시된 SMP 데이터 조회: {cache_key}")
+                return cached_data
+        except Exception as e:
+            logger.warning(f"Redis 캐시 조회 실패: {str(e)}")
+    
+    # API URL 확인
+    if not API_BASE_URL:
+        logger.error("❌ KEPCO_API_BASE_URL이 설정되지 않았습니다. .env 파일을 확인하세요.")
+        raise ValueError("KEPCO_API_BASE_URL이 .env 파일에 설정되지 않았습니다.")
     
     # API 파라미터 구성
     params = {
@@ -70,6 +110,15 @@ def fetch_smp_from_api(date: Optional[datetime] = None, area: str = "육지") ->
                 items = [items]
             
             logger.info(f"SMP 및 수요예측 API 호출 성공: {len(items)}개 데이터 수신")
+            
+            # Redis 캐시에 저장
+            if REDIS_AVAILABLE:
+                try:
+                    set_cache(cache_key, items, expire_seconds=SMP_CACHE_DURATION)
+                    logger.debug(f"Redis에 SMP 데이터 캐시 저장: {cache_key}")
+                except Exception as e:
+                    logger.warning(f"Redis 캐시 저장 실패: {str(e)}")
+            
             return items
         else:
             logger.warning(f"SMP API 응답 형식 오류: {data}")

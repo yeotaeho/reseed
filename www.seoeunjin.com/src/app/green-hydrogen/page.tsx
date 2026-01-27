@@ -32,6 +32,7 @@ export default function GreenHydrogenPage() {
     optimizationInput: energyInput,
     startWeatherUpdateInterval,
     stopWeatherUpdateInterval,
+    selectedRegion,
   } = useEnergyStore();
   const { syncFromTabs } = useOptimizationStore();
 
@@ -1167,6 +1168,75 @@ export default function GreenHydrogenPage() {
               >
                 <Save className="h-4 w-4" />
                 결과 저장 (AI 최적화에 반영)
+              </Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    let apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+                    
+                    // 포트 8080을 8000으로 자동 수정
+                    if (apiUrl.includes(':8080')) {
+                      apiUrl = apiUrl.replace(':8080', ':8000');
+                      console.log('API URL 포트 자동 수정: 8080 → 8000');
+                    }
+                    
+                    console.log('실시간 가격 조회 중...');
+                    
+                    // 1. 실시간 SMP와 H2 가격 조회
+                    const priceResponse = await fetch(`${apiUrl}/api/v1/h2/market/current-prices?region_name=${encodeURIComponent(selectedRegion)}`, {
+                      method: 'GET',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                    });
+                    
+                    if (!priceResponse.ok) {
+                      throw new Error(`가격 조회 실패: ${priceResponse.status}`);
+                    }
+                    
+                    const priceData = await priceResponse.json();
+                    console.log('실시간 가격 조회 성공:', priceData);
+                    
+                    // 실제 가격 사용 (조회 실패 시 기본값 사용)
+                    const actualSmpPrice = priceData.smp_price || smp;
+                    const actualH2Price = priceData.h2_price || h2Price;
+                    
+                    // 2. 실제 가격으로 저장
+                    const requestData = {
+                      region_name: selectedRegion,
+                      smp_price: actualSmpPrice,
+                      h2_price: actualH2Price,
+                    };
+                    
+                    console.log('저장 요청 데이터:', requestData);
+                    console.log('API URL:', apiUrl);
+                    
+                    const response = await fetch(`${apiUrl}/api/v1/h2/market/save`, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify(requestData),
+                    });
+                    
+                    if (!response.ok) {
+                      const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
+                      throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                    }
+                    
+                    const result = await response.json();
+                    console.log('저장 성공:', result);
+                    
+                    alert(`데이터가 성공적으로 저장되었습니다!\n지역: ${selectedRegion}\nSMP: ${actualSmpPrice.toFixed(2)}원/kWh (실시간)\n수소 가격: ${actualH2Price.toFixed(0)}원/kg (실시간)`);
+                  } catch (error) {
+                    console.error('저장 실패:', error);
+                    alert(`데이터 저장에 실패했습니다.\n오류: ${error instanceof Error ? error.message : String(error)}`);
+                  }
+                }}
+                className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white"
+              >
+                <Save className="h-4 w-4" />
+                저장
               </Button>
               <Button
                 onClick={() => {
