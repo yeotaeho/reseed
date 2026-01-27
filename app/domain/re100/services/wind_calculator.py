@@ -1,34 +1,15 @@
 """풍력 발전량 계산 서비스"""
 import logging
 from typing import Dict
+import sys
+from pathlib import Path
 
-# 설정 파일에서 값 가져오기
-try:
-    from enums.config import (
-        WIND_CUT_IN_SPEED,
-        WIND_RATED_SPEED,
-        WIND_CUT_OUT_SPEED
-    )
-except ImportError:
-    # 상대 import 시도
-    try:
-        from ..enums.config import (
-            WIND_CUT_IN_SPEED,
-            WIND_RATED_SPEED,
-            WIND_CUT_OUT_SPEED
-        )
-    except ImportError:
-        # 절대 경로로 import 시도
-        import sys
-        from pathlib import Path
-        current_dir = Path(__file__).parent.parent
-        if str(current_dir) not in sys.path:
-            sys.path.insert(0, str(current_dir))
-        from enums.config import (
-            WIND_CUT_IN_SPEED,
-            WIND_RATED_SPEED,
-            WIND_CUT_OUT_SPEED
-        )
+# 모듈 경로 설정
+_current_dir = Path(__file__).parent.parent
+if str(_current_dir) not in sys.path:
+    sys.path.insert(0, str(_current_dir))
+
+from enums.config import WIND_CUT_IN_SPEED, WIND_RATED_SPEED, WIND_CUT_OUT_SPEED
 
 logger = logging.getLogger(__name__)
 

@@ -1,74 +1,63 @@
 """기상청 API 서비스 - 기상 예보 데이터 조회"""
-import os
 import logging
 import requests
 from typing import Optional, Dict, List
 from datetime import datetime, timedelta
 from pathlib import Path
 from dotenv import load_dotenv
-
-# 설정 파일에서 값 가져오기
-try:
-    from enums.config import (
-        KMA_API_BASE_URL,
-        KMA_SERVICE_KEY,
-        REGION_WEATHER_COORDINATES,
-        WEATHER_FORECAST_HOURS,
-        WIND_SPEED_VARIATION_THRESHOLD,
-        WIND_SPEED_VARIATION_TOLERANCE,
-        MIN_SURPLUS_DURATION_HOURS,
-        SKY_CLEAR_CODE,
-        SKY_CLOUDY_CODE,
-        SKY_OVERCAST_CODE,
-        PTY_NONE_CODE,
-        SOLAR_DAY_START_HOUR,
-        SOLAR_DAY_END_HOUR
-    )
-except ImportError:
-    # 상대 import 시도
-    try:
-        from ..enums.config import (
-            KMA_API_BASE_URL,
-            KMA_SERVICE_KEY,
-            REGION_WEATHER_COORDINATES
-        )
-    except ImportError:
-        # 절대 경로로 import 시도
-        import sys
-        from pathlib import Path
-        current_dir = Path(__file__).parent.parent
-        if str(current_dir) not in sys.path:
-            sys.path.insert(0, str(current_dir))
-        from enums.config import (
-            KMA_API_BASE_URL,
-            KMA_SERVICE_KEY,
-            REGION_WEATHER_COORDINATES
-        )
+import sys
 
 logger = logging.getLogger(__name__)
 
 # .env 파일 로드
 root_dir = Path(__file__).parent.parent.parent.parent.parent
 env_path = root_dir / '.env'
-if env_path.exists():
-    load_dotenv(dotenv_path=env_path)
-else:
-    load_dotenv()
+load_dotenv(dotenv_path=env_path if env_path.exists() else None)
 
-# Redis 클라이언트 import
+# 모듈 경로 설정
+_current_dir = Path(__file__).parent.parent
+if str(_current_dir) not in sys.path:
+    sys.path.insert(0, str(_current_dir))
+
+from enums.config import (
+    KMA_API_BASE_URL,
+    KMA_SERVICE_KEY,
+    REGION_WEATHER_COORDINATES,
+    WEATHER_FORECAST_HOURS,
+    WIND_SPEED_VARIATION_THRESHOLD,
+    WIND_SPEED_VARIATION_TOLERANCE,
+    MIN_SURPLUS_DURATION_HOURS,
+    SKY_CLEAR_CODE,
+    SKY_CLOUDY_CODE,
+    SKY_OVERCAST_CODE,
+    PTY_NONE_CODE,
+    SOLAR_DAY_START_HOUR,
+    SOLAR_DAY_END_HOUR
+)
+
+# Redis 클라이언트 (지연 로딩)
 REDIS_AVAILABLE = False
-try:
-    import sys
-    config_path = str(root_dir / "app" / "config")
-    if config_path not in sys.path:
-        sys.path.insert(0, config_path)
-    from redis_client import get_cache, set_cache
-    REDIS_AVAILABLE = True
-    logger.info("✅ Redis 클라이언트 로드 성공 (weather_api)")
-except ImportError as e:
-    logger.warning(f"Redis 클라이언트를 불러올 수 없습니다. 로컬 캐시만 사용합니다: {str(e)}")
-except Exception as e:
-    logger.warning(f"Redis 초기화 오류: {str(e)}")
+_redis_import_attempted = False
+
+def _init_redis():
+    """Redis 클라이언트 초기화 (지연 로딩)"""
+    global REDIS_AVAILABLE, _redis_import_attempted, get_cache, set_cache
+    if _redis_import_attempted:
+        return REDIS_AVAILABLE
+    _redis_import_attempted = True
+    try:
+        config_path = str(root_dir / "app" / "config")
+        if config_path not in sys.path:
+            sys.path.insert(0, config_path)
+        from redis_client import get_cache as _get_cache, set_cache as _set_cache
+        get_cache, set_cache = _get_cache, _set_cache
+        REDIS_AVAILABLE = True
+        logger.info("✅ Redis 클라이언트 로드 성공 (weather_api)")
+    except ImportError as e:
+        logger.warning(f"Redis 클라이언트를 불러올 수 없습니다: {e}")
+    except Exception as e:
+        logger.warning(f"Redis 초기화 오류: {e}")
+    return REDIS_AVAILABLE
 
 # 기상 예보 캐시 (전역 변수 - Redis fallback용)
 _weather_cache: Dict[str, Dict] = {}
@@ -322,28 +311,23 @@ class WeatherAPIService:
         """캐시된 기상 예보 조회 (Redis 우선, 로컬 캐시 fallback)"""
         global _weather_cache, _weather_cache_timestamp
         
-        # 1. Redis 캐시 확인
-        if REDIS_AVAILABLE:
+        # Redis 캐시 확인
+        if _init_redis() and REDIS_AVAILABLE:
             try:
-                redis_key = f"weather:{cache_key}"
-                cached_data = get_cache(redis_key)
+                cached_data = get_cache(f"weather:{cache_key}")
                 if cached_data is not None:
-                    logger.debug(f"Redis에서 캐시된 기상 예보 조회: {cache_key}")
                     return cached_data
-            except Exception as e:
-                logger.warning(f"Redis 캐시 조회 실패, 로컬 캐시 사용: {str(e)}")
+            except Exception:
+                pass
         
-        # 2. 로컬 캐시 확인 (fallback)
+        # 로컬 캐시 확인
         if cache_key not in _weather_cache or cache_key not in _weather_cache_timestamp:
             return None
         
-        # 캐시 유효성 확인
         cache_age = (datetime.now() - _weather_cache_timestamp[cache_key]).total_seconds()
         if cache_age > WEATHER_CACHE_DURATION_SECONDS:
-            logger.debug(f"로컬 기상 예보 캐시 만료: {cache_key} (경과 시간: {cache_age:.1f}초)")
             return None
         
-        logger.debug(f"로컬 캐시에서 기상 예보 사용: {cache_key}")
         return _weather_cache[cache_key]
     
     @classmethod
@@ -351,19 +335,16 @@ class WeatherAPIService:
         """기상 예보 캐시 저장 (Redis + 로컬 캐시)"""
         global _weather_cache, _weather_cache_timestamp
         
-        # 1. Redis 캐시 저장
-        if REDIS_AVAILABLE:
+        # Redis 캐시 저장
+        if _init_redis() and REDIS_AVAILABLE:
             try:
-                redis_key = f"weather:{cache_key}"
-                set_cache(redis_key, weather_data, expire_seconds=WEATHER_CACHE_DURATION_SECONDS)
-                logger.debug(f"Redis에 기상 예보 캐시 저장: {cache_key}")
-            except Exception as e:
-                logger.warning(f"Redis 캐시 저장 실패: {str(e)}")
+                set_cache(f"weather:{cache_key}", weather_data, expire_seconds=WEATHER_CACHE_DURATION_SECONDS)
+            except Exception:
+                pass
         
-        # 2. 로컬 캐시 저장 (fallback)
+        # 로컬 캐시 저장
         _weather_cache[cache_key] = weather_data
         _weather_cache_timestamp[cache_key] = datetime.now()
-        logger.debug(f"로컬 캐시에 기상 예보 저장: {cache_key}")
     
     @classmethod
     def get_weather_forecast(

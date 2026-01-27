@@ -1,13 +1,37 @@
+"""
+최적화 결과 레포지토리
+
+최적화됨:
+- 불필요한 import 제거
+- 코드 정리
+"""
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
-from models.optimization_result import OptimizationResult
+from sqlalchemy import desc
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import desc
 import logging
 import json
+from pathlib import Path
+import importlib.util
 
 logger = logging.getLogger(__name__)
+
+# OptimizationResult 모델 로드
+_current_dir = Path(__file__).parent.parent
+_model_path = _current_dir / "models" / "optimization_result.py"
+
+if _model_path.exists():
+    spec = importlib.util.spec_from_file_location("optimization_result_model", _model_path)
+    if spec and spec.loader:
+        _model_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_model_module)
+        OptimizationResult = _model_module.OptimizationResult
+    else:
+        raise ImportError(f"optimization_result 모듈 로드 실패: {_model_path}")
+else:
+    raise ImportError(f"optimization_result.py를 찾을 수 없습니다: {_model_path}")
+
 
 class OptimizationRepository:
     def __init__(self, db: Session):
@@ -27,42 +51,32 @@ class OptimizationRepository:
             if timestamp is None:
                 timestamp = datetime.utcnow()
             
+            # result_data 복사 (원본 수정 방지)
+            data = dict(result_data)
+            
             # decision, scores, values, carbon_impacts, reason_codes 처리
-            decision = result_data.pop('decision', {})
-            scores = result_data.pop('scores', {})
-            values = result_data.pop('values', {})
-            carbon_impacts = result_data.pop('carbon_impacts', {})
-            reason_codes = result_data.pop('reason_codes', [])
+            decision = data.pop('decision', {})
+            scores = data.pop('scores', {})
+            values = data.pop('values', {})
+            carbon_impacts = data.pop('carbon_impacts', {})
+            reason_codes = data.pop('reason_codes', [])
             
-            # 시스템 상태 추적 필드가 result_data에 포함되어 있으면 제거 (중복 방지)
-            result_data.pop('previous_action', None)
-            # last_startup_time이 문자열이면 datetime으로 변환
-            last_startup_time_str = result_data.pop('last_startup_time', None)
-            if last_startup_time_str and isinstance(last_startup_time_str, str):
+            # 시스템 상태 추적 필드 처리
+            data.pop('previous_action', None)
+            last_startup_time_str = data.pop('last_startup_time', None)
+            if last_startup_time_str and isinstance(last_startup_time_str, str) and last_startup_time is None:
                 try:
-                    # ISO 형식 문자열 파싱 (예: "2024-01-27T12:00:00")
-                    if last_startup_time is None:
-                        last_startup_time = datetime.fromisoformat(last_startup_time_str.replace('Z', '+00:00'))
+                    last_startup_time = datetime.fromisoformat(last_startup_time_str.replace('Z', '+00:00'))
                 except (ValueError, AttributeError):
-                    try:
-                        # 다른 형식 시도 (dateutil 없이)
-                        from datetime import datetime as dt
-                        last_startup_time = dt.strptime(last_startup_time_str, '%Y-%m-%dT%H:%M:%S')
-                    except Exception:
-                        pass  # 파라미터로 전달된 값 사용
-            elif last_startup_time is None and last_startup_time_str:
-                # result_data에서 가져온 값이 datetime 객체인 경우
-                last_startup_time = last_startup_time_str
+                    pass
             
-            # current_runtime_hours 처리
-            current_runtime_hours_from_data = result_data.pop('current_runtime_hours', None)
+            current_runtime_hours_from_data = data.pop('current_runtime_hours', None)
             if current_runtime_hours is None and current_runtime_hours_from_data is not None:
                 current_runtime_hours = current_runtime_hours_from_data
             
-            # OptimizationResult 모델에 정의된 필드만 필터링 (모델에 없는 필드 제거)
+            # OptimizationResult 모델에 정의된 필드만 필터링
             valid_columns = {col.name for col in OptimizationResult.__table__.columns}
-            # result_data에서 모델에 없는 필드 제거
-            result_data = {k: v for k, v in result_data.items() if k in valid_columns}
+            data = {k: v for k, v in data.items() if k in valid_columns}
             
             result = OptimizationResult(
                 timestamp=timestamp,
@@ -89,12 +103,12 @@ class OptimizationRepository:
                 carbon_impact_storage=carbon_impacts.get('storage', 0.0),
                 # Reason codes (JSON 문자열로 저장)
                 reason_codes=json.dumps(reason_codes),
-                # 시스템 상태 추적 (정확도 향상용)
+                # 시스템 상태 추적
                 previous_action=previous_action,
                 last_startup_time=last_startup_time,
                 current_runtime_hours=current_runtime_hours,
                 # 나머지 필드
-                **result_data
+                **data
             )
             self.db.add(result)
             self.db.commit()

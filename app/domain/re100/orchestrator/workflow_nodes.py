@@ -13,8 +13,10 @@ from .workflow_state import RE100OrchestratorState
 logger = logging.getLogger(__name__)
 
 # RE100 도메인 경로 추가 (RegionCode enum import용)
-re100_domain = Path(__file__).parent.parent.parent
-re100_domain_str = str(re100_domain)
+# workflow_nodes.py 위치: app/domain/re100/orchestrator/workflow_nodes.py
+# re100_domain 위치: app/domain/re100 (orchestrator의 부모)
+_current_dir = Path(__file__).parent.parent  # orchestrator의 부모 = re100
+re100_domain_str = str(_current_dir)
 if re100_domain_str not in sys.path:
     sys.path.insert(0, re100_domain_str)
 
@@ -55,17 +57,58 @@ def gather_context_node(state: RE100OrchestratorState, db=None) -> RE100Orchestr
     # 과거 리포트 조회
     if region_code and db:
         try:
-            import sys
-            from pathlib import Path
-            project_root = Path(__file__).parent.parent.parent.parent.parent
-            re100_domain = str(project_root / "app" / "domain" / "re100")
+            # sys.path에 확실히 추가 (중복 제거 후 맨 앞에)
+            if re100_domain_str in sys.path:
+                if sys.path[0] != re100_domain_str:
+                    sys.path.remove(re100_domain_str)
+                    sys.path.insert(0, re100_domain_str)
+            else:
+                sys.path.insert(0, re100_domain_str)
             
-            # sys.path에 확실히 추가
-            if re100_domain in sys.path:
-                sys.path.remove(re100_domain)
-            sys.path.insert(0, re100_domain)
+            # importlib를 사용하여 직접 모듈 로드 (의존성 포함)
+            import importlib.util
+            import types
             
-            from repository.re100_repository import RE100Repository
+            # 1. models 패키지 등록 및 모듈 로드
+            if "models" not in sys.modules:
+                models_package = types.ModuleType("models")
+                models_package.__path__ = [str(Path(re100_domain_str) / "models")]
+                sys.modules["models"] = models_package
+            
+            # models.renewable_energy_report 모듈 로드
+            models_module_file = Path(re100_domain_str) / "models" / "renewable_energy_report.py"
+            if models_module_file.exists() and "models.renewable_energy_report" not in sys.modules:
+                spec = importlib.util.spec_from_file_location("models.renewable_energy_report", models_module_file)
+                if spec and spec.loader:
+                    models_module = importlib.util.module_from_spec(spec)
+                    sys.modules["models.renewable_energy_report"] = models_module
+                    spec.loader.exec_module(models_module)
+            
+            # 2. repository 패키지 등록
+            if "repository" not in sys.modules:
+                repo_package = types.ModuleType("repository")
+                repo_package.__path__ = [str(Path(re100_domain_str) / "repository")]
+                sys.modules["repository"] = repo_package
+            
+            # 3. repository.re100_repository 모듈 로드
+            repo_module_file = Path(re100_domain_str) / "repository" / "re100_repository.py"
+            if repo_module_file.exists():
+                if "repository.re100_repository" not in sys.modules:
+                    spec = importlib.util.spec_from_file_location("repository.re100_repository", repo_module_file)
+                    if spec and spec.loader:
+                        repo_module = importlib.util.module_from_spec(spec)
+                        sys.modules["repository.re100_repository"] = repo_module
+                        spec.loader.exec_module(repo_module)
+                        RE100Repository = repo_module.RE100Repository
+                    else:
+                        # fallback: 일반 import
+                        from repository.re100_repository import RE100Repository
+                else:
+                    # 이미 로드된 경우
+                    RE100Repository = sys.modules["repository.re100_repository"].RE100Repository
+            else:
+                # fallback: 일반 import
+                from repository.re100_repository import RE100Repository
             
             repo = RE100Repository(db)
             recent_reports = repo.get_reports(
@@ -76,6 +119,8 @@ def gather_context_node(state: RE100OrchestratorState, db=None) -> RE100Orchestr
             context["has_historical_data"] = context["recent_reports_count"] > 0
         except Exception as e:
             logger.warning(f"컨텍스트 수집 실패: {e}")
+            import traceback
+            logger.debug(traceback.format_exc())
             context["recent_reports_count"] = 0
             context["has_historical_data"] = False
     else:

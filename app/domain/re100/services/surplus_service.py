@@ -1,92 +1,73 @@
 """잉여 전력 계산 통합 서비스"""
 from sqlalchemy.orm import Session
-from typing import Dict, Optional
+from typing import Dict, Optional, Set
 import logging
 from datetime import datetime
+import sys
+from pathlib import Path
 
-# 모듈 레벨에서 import (scheduler_service.py와 동일한 패턴)
-try:
-    from repository.power_capacity_repository import PowerCapacityRepository
-    from repository.re100_repository import RE100Repository
-    from services.wind_calculator import WindCalculator
-    from services.solar_calculator import SolarCalculator
-    from services.kepco_api_service import KepcoAPIService
-    from services.weather_api_service import WeatherAPIService
-    from enums.region_code import RegionCode
-    from enums.config import (
-        DEFAULT_REGION_RATIO,
-        WIND_DURATION_HIGH_SPEED,
-        WIND_DURATION_MID_SPEED,
-        WIND_DURATION_LOW_SPEED,
-        WIND_MID_SPEED_THRESHOLD,
-        SOLAR_DURATION_PEAK,
-        SOLAR_DURATION_DAY,
-        SOLAR_DURATION_OTHER,
-        SOLAR_PEAK_HOUR_START,
-        SOLAR_PEAK_HOUR_END,
-        SOLAR_DAY_HOUR_START,
-        SOLAR_DAY_HOUR_END,
-        SOLAR_CLOUD_DURATION_FACTOR,
-        WEATHER_FORECAST_HOURS
-    )
-except ImportError:
-    # 상대 import 시도
-    try:
-        from ..repository.power_capacity_repository import PowerCapacityRepository
-        from ..repository.re100_repository import RE100Repository
-        from ..services.wind_calculator import WindCalculator
-        from ..services.solar_calculator import SolarCalculator
-        from ..services.kepco_api_service import KepcoAPIService
-        from ..services.weather_api_service import WeatherAPIService
-        from ..enums.region_code import RegionCode
-        from ..enums.config import (
-            DEFAULT_REGION_RATIO,
-            WIND_DURATION_HIGH_SPEED,
-            WIND_DURATION_MID_SPEED,
-            WIND_DURATION_LOW_SPEED,
-            WIND_MID_SPEED_THRESHOLD,
-            SOLAR_DURATION_PEAK,
-            SOLAR_DURATION_DAY,
-            SOLAR_DURATION_OTHER,
-            SOLAR_PEAK_HOUR_START,
-            SOLAR_PEAK_HOUR_END,
-            SOLAR_DAY_HOUR_START,
-            SOLAR_DAY_HOUR_END,
-            SOLAR_CLOUD_DURATION_FACTOR
-        )
-    except ImportError:
-        # 절대 경로로 import 시도
-        import sys
-        from pathlib import Path
-        
-        current_dir = Path(__file__).parent.parent
-        if str(current_dir) not in sys.path:
-            sys.path.insert(0, str(current_dir))
-        
-        from repository.power_capacity_repository import PowerCapacityRepository
-        from repository.re100_repository import RE100Repository
-        from services.wind_calculator import WindCalculator
-        from services.solar_calculator import SolarCalculator
-        from services.kepco_api_service import KepcoAPIService
-        from services.weather_api_service import WeatherAPIService
-        from enums.region_code import RegionCode
-        from enums.config import (
-            DEFAULT_REGION_RATIO,
-            WIND_DURATION_HIGH_SPEED,
-            WIND_DURATION_MID_SPEED,
-            WIND_DURATION_LOW_SPEED,
-            WIND_MID_SPEED_THRESHOLD,
-            SOLAR_DURATION_PEAK,
-            SOLAR_DURATION_DAY,
-            SOLAR_DURATION_OTHER,
-            SOLAR_PEAK_HOUR_START,
-            SOLAR_PEAK_HOUR_END,
-            SOLAR_DAY_HOUR_START,
-            SOLAR_DAY_HOUR_END,
-            SOLAR_CLOUD_DURATION_FACTOR
-        )
+# 모듈 경로 설정 (한 번만 실행)
+_current_dir = Path(__file__).parent.parent
+if str(_current_dir) not in sys.path:
+    sys.path.insert(0, str(_current_dir))
+
+# 직접 import (3중 try-except 제거)
+from repository.power_capacity_repository import PowerCapacityRepository
+from repository.re100_repository import RE100Repository
+from services.wind_calculator import WindCalculator
+from services.solar_calculator import SolarCalculator
+from services.kepco_api_service import KepcoAPIService
+from services.weather_api_service import WeatherAPIService
+from enums.region_code import RegionCode
+from enums.config import (
+    DEFAULT_REGION_RATIO,
+    WIND_DURATION_HIGH_SPEED,
+    WIND_DURATION_MID_SPEED,
+    WIND_DURATION_LOW_SPEED,
+    WIND_MID_SPEED_THRESHOLD,
+    SOLAR_DURATION_PEAK,
+    SOLAR_DURATION_DAY,
+    SOLAR_DURATION_OTHER,
+    SOLAR_PEAK_HOUR_START,
+    SOLAR_PEAK_HOUR_END,
+    SOLAR_DAY_HOUR_START,
+    SOLAR_DAY_HOUR_END,
+    SOLAR_CLOUD_DURATION_FACTOR,
+    WEATHER_FORECAST_HOURS
+)
 
 logger = logging.getLogger(__name__)
+
+# 전체 지역명 제외 목록 (모듈 레벨에서 한 번만 생성)
+EXCLUDED_REGION_NAMES: Set[str] = {
+    # 수도권
+    "경기", "경기도", "서울특별시", "인천광역시",
+    # 강원권
+    "강원", "강원도",
+    # 충청권
+    "충북", "충청북도", "충남", "충청남도", "충청",
+    "대전광역시", "세종특별자치시",
+    # 호남권
+    "전북", "전라북도", "전남", "전라남도", "전라",
+    "광주광역시",
+    # 경상권
+    "경북", "경상북도", "경남", "경상남도", "경상",
+    "부산광역시", "울산광역시", "대구광역시",
+    # 제주권
+    "제주특별자치도"
+}
+
+# 권역별 기본 수요 비율 (config.py 세부 지역 합계 기준)
+# KR-SU: 서울(18.5%) + 경기 세부(~17%) + 인천(6.5%) ≈ 42%
+# KR-GW: 강원 세부 합계 ≈ 2.5%
+# KR-CC: 충북 세부(3.1%) + 충남 세부(4.45%) + 대전(4%) + 세종(1.5%) ≈ 13%
+# KR-HN: 전북 세부(2.4%) + 전남 세부(3.3%) + 광주(2.5%) ≈ 8.2%
+# KR-GN: 경북 세부(4.5%) + 경남 세부(5.5%) + 부산(8%) + 대구(4.5%) + 울산(3%) ≈ 25.5%
+# KR-JJ: 제주(1%) + 서귀포(0.3%) ≈ 1.3%
+REGION_DEFAULT_RATIOS: Dict[str, float] = {
+    "KR-SU": 0.42, "KR-GW": 0.025, "KR-CC": 0.13,
+    "KR-HN": 0.082, "KR-GN": 0.255, "KR-JJ": 0.013
+}
 
 class SurplusService:
     """잉여 전력 계산 및 저장 서비스"""
@@ -119,73 +100,55 @@ class SurplusService:
         Returns:
             (demand_mw, demand_source) 튜플
         """
-        # region_code인 경우 권역별 수요 합산, 아니면 지역명으로 조회
-        if region.startswith("KR-"):
-            # 권역코드인 경우: 권역별 수요 합산
-            try:
-                from enums.region_code import RegionCode
-                region_names = RegionCode.get_region_names_by_code(region)
-            except ImportError:
-                try:
-                    from ..enums.region_code import RegionCode
-                    region_names = RegionCode.get_region_names_by_code(region)
-                except ImportError:
-                    logger.warning(f"RegionCode를 import할 수 없습니다. 기본 지역명 사용")
-                    region_names = []
-            
-            if current_demand is None or use_realtime_demand:
-                try:
-                    # 권역코드에 해당하는 모든 세부 지역의 수요 합산
-                    total_demand = 0.0
-                    for region_name in region_names:
-                        try:
-                            regional_demand = self.kepco_api.get_regional_demand(region_name)
-                            total_demand += regional_demand
-                        except Exception as e:
-                            logger.debug(f"지역 {region_name} 수요 조회 실패: {e}")
-                    
-                    if total_demand > 0:
-                        current_demand = total_demand
-                        demand_source = "realtime_api"
-                        logger.info(f"권역코드 {region} 수요 합산: {total_demand:.2f} MW ({len(region_names)}개 지역)")
-                    else:
-                        raise ValueError("권역별 수요 합산 실패")
-                except Exception as e:
-                    logger.warning(f"권역별 수요 합산 실패: {str(e)}. 기본값 사용")
-                    if current_demand is None:
-                        # 권역별 기본 수요 비율 사용 (전국 수요의 약 30% - 수도권 기준)
-                        national_demand = self.kepco_api.get_national_demand()
-                        region_ratio = {"KR-SU": 0.30, "KR-GW": 0.05, "KR-CC": 0.10, 
-                                       "KR-HN": 0.10, "KR-GN": 0.20, "KR-JJ": 0.02}.get(region, 0.10)
-                        current_demand = national_demand * region_ratio
-                        logger.warning(f"권역별 기본 비율 사용: {region} = {current_demand:.2f} MW ({region_ratio:.1%})")
-                    demand_source = "parameter_or_default"
-            else:
-                demand_source = "parameter"
-        else:
-            # 지역명인 경우: 기존 로직 사용
-            if current_demand is None or use_realtime_demand:
-                try:
-                    regional_demand = self.kepco_api.get_regional_demand(region)
-                    if current_demand is None:
-                        current_demand = regional_demand
-                    else:
-                        logger.info(
-                            f"실시간 전력 수요 사용: {regional_demand:.2f} MW "
-                            f"(파라미터 값: {current_demand:.2f} MW 무시)"
-                        )
-                        current_demand = regional_demand
-                    demand_source = "realtime_api"
-                except Exception as e:
-                    logger.warning(f"실시간 전력 수요 조회 실패: {str(e)}. 파라미터 값을 사용합니다.")
-                    if current_demand is None:
-                        current_demand = self.kepco_api.DEFAULT_DEMAND_MW * DEFAULT_REGION_RATIO
-                        logger.warning(f"기본값 사용: {current_demand:.2f} MW")
-                    demand_source = "parameter_or_default"
-            else:
-                demand_source = "parameter"
+        demand_source = "parameter"
         
-        return current_demand, demand_source
+        # 이미 전력 수요가 제공되고 실시간 조회가 필요없으면 바로 반환
+        if current_demand is not None and not use_realtime_demand:
+            return current_demand, demand_source
+        
+        # region_code인 경우 권역별 수요 합산
+        if region.startswith("KR-"):
+            region_names = RegionCode.get_region_names_by_code(region)
+            # 세부 지역명만 필터링 (모듈 레벨 상수 사용)
+            filtered_region_names = [name for name in region_names if name not in EXCLUDED_REGION_NAMES]
+            
+            try:
+                is_jeju = region == "KR-JJ"
+                area = "제주" if is_jeju else "육지"
+                national_demand = self.kepco_api.get_national_demand(date=None, area=area)
+                
+                # 권역코드에 해당하는 모든 세부 지역의 수요 합산
+                total_demand = sum(
+                    self.kepco_api.get_regional_demand(name, date=None, national_demand=national_demand)
+                    for name in filtered_region_names
+                )
+                
+                if total_demand > 0:
+                    logger.info(f"권역코드 {region} 수요 합산: {total_demand:.2f} MW ({len(filtered_region_names)}개 세부 지역)")
+                    return total_demand, "realtime_api"
+                else:
+                    raise ValueError("권역별 수요 합산 실패")
+            except Exception as e:
+                logger.warning(f"권역별 수요 합산 실패: {e}")
+                if current_demand is None:
+                    national_demand = self.kepco_api.get_national_demand()
+                    region_ratio = REGION_DEFAULT_RATIOS.get(region, 0.10)
+                    current_demand = national_demand * region_ratio
+                    logger.warning(f"권역별 기본 비율 사용: {region} = {current_demand:.2f} MW ({region_ratio:.1%})")
+                return current_demand, "parameter_or_default"
+        else:
+            # 지역명인 경우
+            try:
+                is_jeju = "제주" in region
+                area = "제주" if is_jeju else "육지"
+                national_demand = self.kepco_api.get_national_demand(date=None, area=area)
+                regional_demand = self.kepco_api.get_regional_demand(region, date=None, national_demand=national_demand)
+                return regional_demand, "realtime_api"
+            except Exception as e:
+                logger.warning(f"실시간 전력 수요 조회 실패: {e}")
+                if current_demand is None:
+                    current_demand = self.kepco_api.DEFAULT_DEMAND_MW * DEFAULT_REGION_RATIO
+                return current_demand, "parameter_or_default"
     
     def calculate_wind_surplus(
         self,
@@ -558,18 +521,21 @@ class SurplusService:
                 except Exception as e:
                     logger.warning(f"wind_power/solar_power 테이블 권역코드별 합산 조회 실패: {e}")
         
-        # 1. 풍력과 태양광 각각 계산 (개별 저장은 하지 않음)
+        # 1. 전력 수요를 한 번만 조회 (풍력과 태양광이 공통으로 사용)
+        shared_demand, demand_source = self._get_demand(region, current_demand, use_realtime_demand)
+        
+        # 2. 풍력과 태양광 각각 계산 (개별 저장은 하지 않음, 전력 수요는 공통 값 사용)
         wind_result = self.calculate_wind_surplus(
-            region, wind_speed, current_demand, 
+            region, wind_speed, shared_demand,  # 조회한 전력 수요 전달
             installed_capacity=wind_capacity,
-            save_to_db=False, use_realtime_demand=use_realtime_demand
+            save_to_db=False, use_realtime_demand=False  # 이미 조회했으므로 False
         )
         
         solar_result = self.calculate_solar_surplus(
-            region, irradiance, current_demand, 
+            region, irradiance, shared_demand,  # 조회한 전력 수요 전달
             installed_capacity=solar_capacity,
             cloud_cover=cloud_cover,
-            save_to_db=False, use_realtime_demand=use_realtime_demand
+            save_to_db=False, use_realtime_demand=False  # 이미 조회했으므로 False
         )
         
         # 에러 체크
@@ -584,7 +550,7 @@ class SurplusService:
                 "region": region
             }
         
-        # 2. 합산 계산
+        # 3. 합산 계산
         wind_installed = wind_result.get("installed_capacity_mw", 0)
         solar_installed = solar_result.get("installed_capacity_mw", 0)
         total_installed_capacity = wind_installed + solar_installed
@@ -593,9 +559,8 @@ class SurplusService:
         solar_generation = solar_result.get("expected_generation_mw", 0)
         total_expected_generation = wind_generation + solar_generation
         
-        # 전력 수요는 한 번만 조회 (둘 다 같은 값 사용)
-        current_demand_value = wind_result.get("current_demand_mw", 0)
-        demand_source = wind_result.get("demand_source", "realtime_api")
+        # 전력 수요는 이미 조회한 값 사용
+        current_demand_value = shared_demand
         
         # 합산 잉여 전력
         total_surplus = total_expected_generation - current_demand_value

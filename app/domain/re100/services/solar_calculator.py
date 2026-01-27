@@ -3,85 +3,36 @@ import logging
 import math
 from datetime import datetime
 from typing import Dict, Optional
+import sys
+from pathlib import Path
 
-# 설정 파일에서 값 가져오기
-try:
-    from enums.config import (
-        SOLAR_STANDARD_IRRADIANCE,
-        SOLAR_PANEL_EFFICIENCY,
-        SOLAR_SYSTEM_LOSS,
-        SOLAR_DEFAULT_LATITUDE,
-        SOLAR_HOUR_ANGLE_DEGREES,
-        SOLAR_DECLINATION_ANGLE,
-        SOLAR_CLOUD_FACTOR,
-        REGION_LATITUDE,
-        SKY_CLEAR_REDUCTION,
-        SKY_CLOUDY_REDUCTION,
-        SKY_OVERCAST_REDUCTION,
-        PRECIP_NONE_REDUCTION,
-        PRECIP_RAIN_REDUCTION,
-        PRECIP_SNOW_REDUCTION,
-        PRECIP_SLEET_REDUCTION,
-        PRECIP_SHOWER_REDUCTION,
-        SOLAR_DAY_START_HOUR,
-        SOLAR_DAY_END_HOUR,
-        SOLAR_MAX_ALTITUDE_BASE,
-        SOLAR_MAX_REDUCTION
-    )
-except ImportError:
-    # 상대 import 시도
-    try:
-        from ..enums.config import (
-            SOLAR_STANDARD_IRRADIANCE,
-            SOLAR_PANEL_EFFICIENCY,
-            SOLAR_SYSTEM_LOSS,
-            SOLAR_DEFAULT_LATITUDE,
-            SOLAR_HOUR_ANGLE_DEGREES,
-            SOLAR_DECLINATION_ANGLE,
-            SOLAR_CLOUD_FACTOR,
-            REGION_LATITUDE,
-            SKY_CLEAR_REDUCTION,
-            SKY_CLOUDY_REDUCTION,
-            SKY_OVERCAST_REDUCTION,
-            PRECIP_NONE_REDUCTION,
-            PRECIP_RAIN_REDUCTION,
-            PRECIP_SNOW_REDUCTION,
-            PRECIP_SLEET_REDUCTION,
-            PRECIP_SHOWER_REDUCTION,
-            SOLAR_DAY_START_HOUR,
-            SOLAR_DAY_END_HOUR,
-            SOLAR_MAX_ALTITUDE_BASE,
-            SOLAR_MAX_REDUCTION
-        )
-    except ImportError:
-        # 절대 경로로 import 시도
-        import sys
-        from pathlib import Path
-        current_dir = Path(__file__).parent.parent
-        if str(current_dir) not in sys.path:
-            sys.path.insert(0, str(current_dir))
-        from enums.config import (
-            SOLAR_STANDARD_IRRADIANCE,
-            SOLAR_PANEL_EFFICIENCY,
-            SOLAR_SYSTEM_LOSS,
-            SOLAR_DEFAULT_LATITUDE,
-            SOLAR_HOUR_ANGLE_DEGREES,
-            SOLAR_DECLINATION_ANGLE,
-            SOLAR_CLOUD_FACTOR,
-            REGION_LATITUDE,
-            SKY_CLEAR_REDUCTION,
-            SKY_CLOUDY_REDUCTION,
-            SKY_OVERCAST_REDUCTION,
-            PRECIP_NONE_REDUCTION,
-            PRECIP_RAIN_REDUCTION,
-            PRECIP_SNOW_REDUCTION,
-            PRECIP_SLEET_REDUCTION,
-            PRECIP_SHOWER_REDUCTION,
-            SOLAR_DAY_START_HOUR,
-            SOLAR_DAY_END_HOUR,
-            SOLAR_MAX_ALTITUDE_BASE,
-            SOLAR_MAX_REDUCTION
-        )
+# 모듈 경로 설정
+_current_dir = Path(__file__).parent.parent
+if str(_current_dir) not in sys.path:
+    sys.path.insert(0, str(_current_dir))
+
+from enums.config import (
+    SOLAR_STANDARD_IRRADIANCE,
+    SOLAR_PANEL_EFFICIENCY,
+    SOLAR_SYSTEM_LOSS,
+    SOLAR_DEFAULT_LATITUDE,
+    SOLAR_HOUR_ANGLE_DEGREES,
+    SOLAR_DECLINATION_ANGLE,
+    SOLAR_CLOUD_FACTOR,
+    REGION_LATITUDE,
+    SKY_CLEAR_REDUCTION,
+    SKY_CLOUDY_REDUCTION,
+    SKY_OVERCAST_REDUCTION,
+    PRECIP_NONE_REDUCTION,
+    PRECIP_RAIN_REDUCTION,
+    PRECIP_SNOW_REDUCTION,
+    PRECIP_SLEET_REDUCTION,
+    PRECIP_SHOWER_REDUCTION,
+    SOLAR_DAY_START_HOUR,
+    SOLAR_DAY_END_HOUR,
+    SOLAR_MAX_ALTITUDE_BASE,
+    SOLAR_MAX_REDUCTION
+)
 
 logger = logging.getLogger(__name__)
 

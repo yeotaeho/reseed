@@ -1,14 +1,52 @@
 """
 LangGraph 워크플로우 노드 함수들
-각 노드는 워크플로우의 한 단계를 담당합니다.
+
+최적화됨:
+- 모듈 로드 로직 단순화
+- 중복 코드 제거
 """
 from typing import Dict, Any
 import logging
 from datetime import datetime
+from pathlib import Path
+import sys
+import importlib.util
 
 from .workflow_state import OrchestratorState
 
 logger = logging.getLogger(__name__)
+
+# 프로젝트 루트 경로 (모듈 레벨에서 한 번만 계산)
+_PROJECT_ROOT = Path(__file__).parent.parent.parent.parent.parent
+_AI_DOMAIN = str(_PROJECT_ROOT / "app" / "domain" / "ai.seoeunjin.com")
+
+
+def _load_module_from_path(module_name: str, file_path: Path):
+    """파일 경로에서 모듈 로드 (캐싱 지원)"""
+    if module_name in sys.modules:
+        return sys.modules[module_name]
+    
+    if not file_path.exists():
+        raise ImportError(f"모듈 파일을 찾을 수 없습니다: {file_path}")
+    
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    if spec and spec.loader:
+        module = importlib.util.module_from_spec(spec)
+        module.__file__ = str(file_path)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+        return module
+    raise ImportError(f"모듈 로드 실패: {file_path}")
+
+
+def _ensure_domain_path(domain_path: str):
+    """도메인 경로를 sys.path 맨 앞에 추가"""
+    if domain_path in sys.path:
+        if sys.path[0] != domain_path:
+            sys.path.remove(domain_path)
+            sys.path.insert(0, domain_path)
+    else:
+        sys.path.insert(0, domain_path)
 
 
 def gather_context_node(state: OrchestratorState, db=None) -> OrchestratorState:
@@ -16,8 +54,6 @@ def gather_context_node(state: OrchestratorState, db=None) -> OrchestratorState:
     컨텍스트 수집 노드
     
     의사결정을 위한 컨텍스트 정보를 수집합니다.
-    - 과거 최적화 결과 조회
-    - 시스템 상태 확인
     """
     logger.info("노드 실행: 컨텍스트 수집")
     
@@ -31,30 +67,13 @@ def gather_context_node(state: OrchestratorState, db=None) -> OrchestratorState:
     region_code = request_data.get("region_code")
     if region_code and db:
         try:
-            import sys
-            from pathlib import Path
-            project_root = Path(__file__).parent.parent.parent.parent.parent
-            ai_domain = str(project_root / "app" / "domain" / "ai.seoeunjin.com")
-            ai_domain_str = str(ai_domain)
+            _ensure_domain_path(_AI_DOMAIN)
             
-            # AI 도메인 경로를 sys.path 맨 앞에 확실히 배치
-            if ai_domain_str in sys.path:
-                sys.path.remove(ai_domain_str)
-            sys.path.insert(0, ai_domain_str)
-            
-            # 모듈 캐시 정리 (repository와 models 패키지 제거)
-            modules_to_remove = []
-            for module_name in list(sys.modules.keys()):
-                if module_name == 'repository' or module_name == 'models' or \
-                   module_name.startswith('repository.') or module_name.startswith('models.'):
-                    modules_to_remove.append(module_name)
-            for module_name in modules_to_remove:
-                try:
-                    del sys.modules[module_name]
-                except KeyError:
-                    pass
-            
-            from repository.optimization_repository import OptimizationRepository
+            opt_repo_module = _load_module_from_path(
+                "ai_optimization_repository",
+                Path(_AI_DOMAIN) / "repository" / "optimization_repository.py"
+            )
+            OptimizationRepository = opt_repo_module.OptimizationRepository
             
             repo = OptimizationRepository(db)
             recent_results = repo.get_results(
@@ -81,16 +100,13 @@ def gather_context_node(state: OrchestratorState, db=None) -> OrchestratorState:
 def decide_mode_node(state: OrchestratorState, db) -> OrchestratorState:
     """
     실행 모드 결정 노드
-    
-    규칙 기반 vs 정책 기반을 판단합니다.
     """
     logger.info("노드 실행: 실행 모드 결정")
     
     request_data = state.get("request_data", {})
     context = state.get("context", {})
     
-    # DecisionEngine 사용
-    from .decision_engine import DecisionEngine, ExecutionMode
+    from .decision_engine import DecisionEngine
     
     decision_engine = DecisionEngine()
     execution_mode = decision_engine.determine_execution_mode(
@@ -110,8 +126,6 @@ def decide_mode_node(state: OrchestratorState, db) -> OrchestratorState:
 def policy_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
     """
     정책 기반 실행 노드 (Agent 사용)
-    
-    Agent가 직접 데이터 조회, 계산, 저장을 수행합니다.
     """
     logger.info("노드 실행: 정책 기반 (Agent)")
     
@@ -119,43 +133,23 @@ def policy_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
     context = state.get("context", {})
     
     try:
-        # Agent 직접 호출
-        import sys
-        from pathlib import Path
-        project_root = Path(__file__).parent.parent.parent.parent.parent
-        ai_domain = str(project_root / "app" / "domain" / "ai.seoeunjin.com")
-        ai_domain_str = str(ai_domain)
+        _ensure_domain_path(_AI_DOMAIN)
         
-        # AI 도메인 경로를 sys.path 맨 앞에 확실히 배치
-        if ai_domain_str in sys.path:
-            sys.path.remove(ai_domain_str)
-        sys.path.insert(0, ai_domain_str)
-        
-        # 모듈 캐시 정리
-        modules_to_remove = []
-        for module_name in list(sys.modules.keys()):
-            if module_name == 'agent' or module_name.startswith('agent.'):
-                modules_to_remove.append(module_name)
-        for module_name in modules_to_remove:
-            try:
-                del sys.modules[module_name]
-            except KeyError:
-                pass
-        
-        from agent.h2_optimization_agent import H2OptimizationAgent
+        agent_module = _load_module_from_path(
+            "h2_optimization_agent_module",
+            Path(_AI_DOMAIN) / "agent" / "h2_optimization_agent.py"
+        )
+        H2OptimizationAgent = agent_module.H2OptimizationAgent
         
         agent = H2OptimizationAgent(db)
         
         # 비동기 호출 처리
-        # LangGraph는 동기 함수를 기대하므로, 비동기 처리는 별도로 관리
         import asyncio
         
-        # 이미 실행 중인 이벤트 루프가 있는지 확인
         try:
             loop = asyncio.get_running_loop()
             # 실행 중인 루프가 있으면 새 스레드에서 실행
             import concurrent.futures
-            import threading
             
             def run_in_thread():
                 new_loop = asyncio.new_event_loop()
@@ -169,10 +163,10 @@ def policy_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
             
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future = executor.submit(run_in_thread)
-                result = future.result(timeout=300)  # 5분 타임아웃
+                result = future.result(timeout=300)
                 
         except RuntimeError:
-            # 실행 중인 루프가 없으면 새로 생성
+            # 실행 중인 루프가 없으면 직접 실행
             result = asyncio.run(
                 agent.run_optimization(request_data.get("region_code"))
             )
@@ -200,9 +194,6 @@ def policy_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
 def rule_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
     """
     규칙 기반 실행 노드 (Services 사용)
-    
-    최적화는 일반적으로 정책 기반이지만,
-    단순 계산이 필요한 경우 규칙 기반 사용
     """
     logger.info("노드 실행: 규칙 기반 (Services)")
     
@@ -222,8 +213,6 @@ def rule_based_node(state: OrchestratorState, db=None) -> OrchestratorState:
 def route_by_mode(state: OrchestratorState) -> str:
     """
     실행 모드에 따른 라우팅 함수
-    
-    conditional_edge에서 사용됩니다.
     """
     execution_mode = state.get("execution_mode")
     
@@ -232,7 +221,5 @@ def route_by_mode(state: OrchestratorState) -> str:
     elif execution_mode == "rule_based":
         return "rule_based"
     else:
-        # 기본값: 정책 기반 (최적화는 Agent 사용)
         logger.warning(f"알 수 없는 실행 모드: {execution_mode}, 정책 기반으로 폴백")
         return "policy_based"
-
