@@ -445,45 +445,45 @@ jobs:
             # Nginx 설정 및 시작
             echo "🌐 Nginx 설정 중..."
             if command -v nginx &> /dev/null; then
-              # Nginx 설정 파일 생성
-              sudo tee /etc/nginx/sites-available/fastapi > /dev/null << 'NGINX_EOF'
-              server {
-                  listen 80;
-                  server_name _;
-                  
-                  # 로그 설정
-                  access_log /var/log/nginx/fastapi_access.log;
-                  error_log /var/log/nginx/fastapi_error.log;
-                  
-                  # 클라이언트 최대 요청 크기
-                  client_max_body_size 10M;
-                  
-                  # FastAPI로 프록시
-                  location / {
-                      proxy_pass http://127.0.0.1:8000;
-                      proxy_set_header Host $host;
-                      proxy_set_header X-Real-IP $remote_addr;
-                      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                      proxy_set_header X-Forwarded-Proto $scheme;
-                      
-                      # WebSocket 지원
-                      proxy_http_version 1.1;
-                      proxy_set_header Upgrade $http_upgrade;
-                      proxy_set_header Connection "upgrade";
-                      
-                      # 타임아웃 설정
-                      proxy_connect_timeout 60s;
-                      proxy_send_timeout 60s;
-                      proxy_read_timeout 60s;
-                  }
-                  
-                  # 헬스 체크 엔드포인트
-                  location /health {
-                      proxy_pass http://127.0.0.1:8000/health;
-                      access_log off;
-                  }
-              }
-              NGINX_EOF
+              # Nginx 설정 파일 생성 (heredoc 대신 echo 사용)
+              {
+                echo "server {"
+                echo "    listen 80;"
+                echo "    server_name _;"
+                echo ""
+                echo "    # 로그 설정"
+                echo "    access_log /var/log/nginx/fastapi_access.log;"
+                echo "    error_log /var/log/nginx/fastapi_error.log;"
+                echo ""
+                echo "    # 클라이언트 최대 요청 크기"
+                echo "    client_max_body_size 10M;"
+                echo ""
+                echo "    # FastAPI로 프록시"
+                echo "    location / {"
+                echo "        proxy_pass http://127.0.0.1:8000;"
+                echo "        proxy_set_header Host \$host;"
+                echo "        proxy_set_header X-Real-IP \$remote_addr;"
+                echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+                echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
+                echo ""
+                echo "        # WebSocket 지원"
+                echo "        proxy_http_version 1.1;"
+                echo "        proxy_set_header Upgrade \$http_upgrade;"
+                echo "        proxy_set_header Connection \"upgrade\";"
+                echo ""
+                echo "        # 타임아웃 설정"
+                echo "        proxy_connect_timeout 60s;"
+                echo "        proxy_send_timeout 60s;"
+                echo "        proxy_read_timeout 60s;"
+                echo "    }"
+                echo ""
+                echo "    # 헬스 체크 엔드포인트"
+                echo "    location /health {"
+                echo "        proxy_pass http://127.0.0.1:8000/health;"
+                echo "        access_log off;"
+                echo "    }"
+                echo "}"
+              } | sudo tee /etc/nginx/sites-available/fastapi > /dev/null
               
               # 기본 설정 비활성화 (충돌 방지)
               if [ -f /etc/nginx/sites-enabled/default ]; then
