@@ -33,16 +33,16 @@ jobs:
       - name: Get repository URL
         id: repo_url
         env:
-          GITHUB_PAT: ${{ secrets.GITHUB_PAT }}
+          PAT: ${{ secrets.PAT }}
         run: |
           # 저장소 URL 가져오기 및 형식 변환
           ORIGIN_URL=$(git remote get-url origin)
           
           if [[ "$ORIGIN_URL" == https://github.com/* ]]; then
             # Personal Access Token이 있으면 HTTPS URL에 토큰 포함
-            if [ -n "$GITHUB_PAT" ] && [ "$GITHUB_PAT" != "" ]; then
+            if [ -n "$PAT" ] && [ "$PAT" != "" ]; then
               # https://github.com/owner/repo.git -> https://token@github.com/owner/repo.git
-              REPO_URL=$(echo "$ORIGIN_URL" | sed "s|https://|https://${GITHUB_PAT}@|")
+              REPO_URL=$(echo "$ORIGIN_URL" | sed "s|https://|https://${PAT}@|")
               echo "✅ Using HTTPS URL with Personal Access Token"
             else
               # Public 저장소인 경우 HTTPS URL 그대로 사용
@@ -55,8 +55,8 @@ jobs:
             echo "✅ Using SSH URL"
           else
             # GITHUB_REPOSITORY 환경 변수 사용 (fallback)
-            if [ -n "$GITHUB_PAT" ] && [ "$GITHUB_PAT" != "" ]; then
-              REPO_URL="https://${GITHUB_PAT}@github.com/${GITHUB_REPOSITORY}.git"
+            if [ -n "$PAT" ] && [ "$PAT" != "" ]; then
+              REPO_URL="https://${PAT}@github.com/${GITHUB_REPOSITORY}.git"
             else
               REPO_URL="git@github.com:${GITHUB_REPOSITORY}.git"
             fi
@@ -126,12 +126,12 @@ jobs:
                   echo "   Private 저장소 + SSH URL인 경우:"
                   echo "   1. GitHub 저장소 → Settings → Deploy keys"
                   echo "   2. EC2의 공개 SSH 키를 Deploy key로 추가"
-                  echo "   3. 또는 GitHub Personal Access Token을 사용 (GitHub Secrets에 GITHUB_PAT 추가)"
+                  echo "   3. 또는 GitHub Personal Access Token을 사용 (GitHub Secrets에 PAT 추가)"
                 else
                   echo "   Private 저장소 + HTTPS URL인 경우:"
                   echo "   1. GitHub → Settings → Developer settings → Personal access tokens"
                   echo "   2. 'repo' 권한이 있는 토큰 생성"
-                  echo "   3. GitHub Secrets에 GITHUB_PAT로 추가"
+                  echo "   3. GitHub Secrets에 PAT로 추가"
                 fi
                 exit 1
               fi
