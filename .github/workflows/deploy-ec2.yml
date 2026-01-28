@@ -288,6 +288,15 @@ jobs:
               echo "✅ 프로젝트 디렉토리 발견"
               cd ${EC2_HOME}/reseed
               
+              # Nginx 설치 확인 (없으면 설치)
+              if ! command -v nginx &> /dev/null; then
+                echo "📦 Nginx 설치 중..."
+                sudo apt update
+                sudo apt install -y nginx || {
+                  echo "⚠️ Nginx 설치 실패, 계속 진행..."
+                }
+              fi
+              
               # Git pull (전체 저장소 pull, 하지만 www.seoeunjin.com은 사용 안 함)
               echo "📥 최신 코드 가져오기..."
               # 원격 URL이 변경되었을 수 있으므로 업데이트
