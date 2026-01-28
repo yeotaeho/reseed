@@ -35,6 +35,7 @@ class H2SystemConfig(Base):
       URL: https://journal.hydrogen.or.kr/xml/36989/36989.pdf
     """
     __tablename__ = "h2_system_configs"
+    __table_args__ = {'extend_existing': True}
     
     # 기본 필드
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)

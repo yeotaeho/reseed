@@ -26,6 +26,7 @@ except ImportError:
 class H2MarketIndicator(Base):
     """수소 시장 지표 - 시계열 데이터 (매 시간 변하는 시장 가격 및 환경 데이터)"""
     __tablename__ = "h2_market_indicators"
+    __table_args__ = {'extend_existing': True}
     
     # 기본 필드
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
