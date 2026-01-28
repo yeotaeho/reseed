@@ -163,23 +163,25 @@ jobs:
               # systemd 서비스 등록 (초기 설정 시에만)
               if [ ! -f "/etc/systemd/system/fastapi.service" ]; then
                 echo "⚙️ systemd 서비스 등록 중..."
-                sudo tee /etc/systemd/system/fastapi.service > /dev/null <<SERVICE_EOF
+                sudo tee /etc/systemd/system/fastapi.service > /dev/null << 'SERVICE_EOF'
 [Unit]
 Description=FastAPI Backend Server
 After=network.target
 
 [Service]
 Type=simple
-User=${EC2_USER}
-WorkingDirectory=${EC2_HOME}/reseed/app
-Environment="PATH=${EC2_HOME}/reseed/venv/bin"
-ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
+User=EC2_USER_PLACEHOLDER
+WorkingDirectory=EC2_HOME_PLACEHOLDER/reseed/app
+Environment="PATH=EC2_HOME_PLACEHOLDER/reseed/venv/bin"
+ExecStart=EC2_HOME_PLACEHOLDER/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
 Restart=always
 RestartSec=10
 
 [Install]
 WantedBy=multi-user.target
 SERVICE_EOF
+                sudo sed -i "s|EC2_USER_PLACEHOLDER|${EC2_USER}|g" /etc/systemd/system/fastapi.service
+                sudo sed -i "s|EC2_HOME_PLACEHOLDER|${EC2_HOME}|g" /etc/systemd/system/fastapi.service
                 
                 sudo systemctl daemon-reload
                 sudo systemctl enable fastapi
