@@ -202,26 +202,8 @@ jobs:
               pip install --upgrade pip
               pip install -r app/requirements.txt
               
-              # .env 파일 생성 또는 업데이트 (GitHub Secrets에서)
-              echo "📝 .env 파일 설정 중..."
-              {
-                # 필수 환경 변수들
-                if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
-                  echo "NEON_DATABASE_URL=${NEON_DATABASE_URL}"
-                fi
-                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
-                  echo "KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}"
-                fi
-                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
-                  echo "KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}"
-                fi
-                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
-                  echo "FSS_API_BASE_URL=${FSS_API_BASE_URL}"
-                fi
-              } > .env
-              echo "✅ .env 파일 생성 완료"
-              
               # 데이터베이스 마이그레이션 (실패해도 계속 진행)
+              # 주의: 환경 변수는 systemd 서비스 파일에서 설정됩니다
               echo "🗄️ 데이터베이스 마이그레이션..."
               alembic upgrade head || echo "⚠️ 마이그레이션 실패 (환경 변수 확인 필요)"
               
@@ -324,24 +306,7 @@ jobs:
               pip install --upgrade pip
               pip install -r app/requirements.txt
               
-              # .env 파일 생성 또는 업데이트 (GitHub Secrets에서)
-              echo "📝 .env 파일 설정 중..."
-              {
-                # 필수 환경 변수들
-                if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
-                  echo "NEON_DATABASE_URL=${NEON_DATABASE_URL}"
-                fi
-                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
-                  echo "KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}"
-                fi
-                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
-                  echo "KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}"
-                fi
-                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
-                  echo "FSS_API_BASE_URL=${FSS_API_BASE_URL}"
-                fi
-              } > .env
-              echo "✅ .env 파일 생성 완료"
+              # 주의: 환경 변수는 systemd 서비스 파일에서 설정됩니다
             fi
             
             # 데이터베이스 마이그레이션
@@ -350,18 +315,11 @@ jobs:
               echo "⚠️ 마이그레이션 경고 (계속 진행)"
             }
             
-            # 서비스 재시작 또는 등록
+            # 서비스 재시작 또는 등록 (환경 변수 업데이트 포함)
             echo "🔄 FastAPI 서비스 확인 및 시작..."
-            if systemctl is-active --quiet fastapi; then
-              echo "✅ 서비스가 실행 중입니다. 재시작 중..."
-              sudo systemctl restart fastapi
-            elif [ -f "/etc/systemd/system/fastapi.service" ]; then
-              echo "⚠️ 서비스가 등록되어 있지만 실행 중이 아닙니다. 시작 중..."
-              sudo systemctl start fastapi
-              sudo systemctl enable fastapi
-            else
-              echo "⚠️ FastAPI 서비스가 등록되지 않았습니다. 자동 등록 중..."
-              # systemd 서비스 파일 생성
+            
+            # systemd 서비스 파일 생성/업데이트 함수
+            update_service_file() {
               {
                 echo "[Unit]"
                 echo "Description=FastAPI Backend Server"
@@ -372,7 +330,7 @@ jobs:
                 echo "User=${EC2_USER}"
                 echo "WorkingDirectory=${EC2_HOME}/reseed/app"
                 echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
-                # 환경 변수 직접 전달 (선택사항, .env 파일도 함께 사용)
+                # 환경 변수 직접 전달 (systemd Environment 변수)
                 if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
                   echo "Environment=\"NEON_DATABASE_URL=${NEON_DATABASE_URL}\""
                 fi
@@ -392,7 +350,22 @@ jobs:
                 echo "[Install]"
                 echo "WantedBy=multi-user.target"
               } | sudo tee /etc/systemd/system/fastapi.service > /dev/null
-              
+            }
+            
+            if systemctl is-active --quiet fastapi; then
+              echo "✅ 서비스가 실행 중입니다. 환경 변수 업데이트 및 재시작 중..."
+              update_service_file
+              sudo systemctl daemon-reload
+              sudo systemctl restart fastapi
+            elif [ -f "/etc/systemd/system/fastapi.service" ]; then
+              echo "⚠️ 서비스가 등록되어 있지만 실행 중이 아닙니다. 환경 변수 업데이트 및 시작 중..."
+              update_service_file
+              sudo systemctl daemon-reload
+              sudo systemctl start fastapi
+              sudo systemctl enable fastapi
+            else
+              echo "⚠️ FastAPI 서비스가 등록되지 않았습니다. 자동 등록 중..."
+              update_service_file
               sudo systemctl daemon-reload
               sudo systemctl enable fastapi
               sudo systemctl start fastapi
