@@ -88,6 +88,9 @@ jobs:
           REPO_URL: ${{ steps.repo_url.outputs.url }}
           EC2_HOME: /home/${{ secrets.EC2_USER }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          KEPCO_API_BASE_URL: ${{ secrets.KEPCO_API_BASE_URL }}
+          KEPCO_SERVICE_KEY: ${{ secrets.KEPCO_SERVICE_KEY }}
+          FSS_API_BASE_URL: ${{ secrets.FSS_API_BASE_URL }}
         run: |
           ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << EOF
             set -e
@@ -199,14 +202,21 @@ jobs:
               pip install --upgrade pip
               pip install -r app/requirements.txt
               
-              # .env 파일 생성 또는 업데이트
+              # .env 파일 생성 또는 업데이트 (GitHub Secrets에서)
               echo "📝 .env 파일 설정 중..."
               {
+                # 필수 환경 변수들
                 if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
                   echo "NEON_DATABASE_URL=${NEON_DATABASE_URL}"
-                else
-                  echo "⚠️ NEON_DATABASE_URL이 설정되지 않았습니다."
-                  echo "⚠️ GitHub Secrets에 NEON_DATABASE_URL을 추가하세요."
+                fi
+                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
+                  echo "KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}"
+                fi
+                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
+                  echo "KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}"
+                fi
+                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
+                  echo "FSS_API_BASE_URL=${FSS_API_BASE_URL}"
                 fi
               } > .env
               echo "✅ .env 파일 생성 완료"
@@ -301,14 +311,21 @@ jobs:
               pip install --upgrade pip
               pip install -r app/requirements.txt
               
-              # .env 파일 생성 또는 업데이트
+              # .env 파일 생성 또는 업데이트 (GitHub Secrets에서)
               echo "📝 .env 파일 설정 중..."
               {
+                # 필수 환경 변수들
                 if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
                   echo "NEON_DATABASE_URL=${NEON_DATABASE_URL}"
-                else
-                  echo "⚠️ NEON_DATABASE_URL이 설정되지 않았습니다."
-                  echo "⚠️ GitHub Secrets에 NEON_DATABASE_URL을 추가하세요."
+                fi
+                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
+                  echo "KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}"
+                fi
+                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
+                  echo "KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}"
+                fi
+                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
+                  echo "FSS_API_BASE_URL=${FSS_API_BASE_URL}"
                 fi
               } > .env
               echo "✅ .env 파일 생성 완료"
@@ -342,6 +359,19 @@ jobs:
                 echo "User=${EC2_USER}"
                 echo "WorkingDirectory=${EC2_HOME}/reseed/app"
                 echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
+                # 환경 변수 직접 전달 (선택사항, .env 파일도 함께 사용)
+                if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
+                  echo "Environment=\"NEON_DATABASE_URL=${NEON_DATABASE_URL}\""
+                fi
+                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}\""
+                fi
+                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}\""
+                fi
+                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"FSS_API_BASE_URL=${FSS_API_BASE_URL}\""
+                fi
                 echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
                 echo "Restart=always"
                 echo "RestartSec=10"
