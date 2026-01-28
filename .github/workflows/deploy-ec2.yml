@@ -344,6 +344,9 @@ jobs:
                 if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
                   echo "Environment=\"FSS_API_BASE_URL=${FSS_API_BASE_URL}\""
                 fi
+                if [ -n "${FSS_SERVICE_KEY}" ] && [ "${FSS_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"FSS_SERVICE_KEY=${FSS_SERVICE_KEY}\""
+                fi
                 echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
                 echo "Restart=always"
                 echo "RestartSec=10"
