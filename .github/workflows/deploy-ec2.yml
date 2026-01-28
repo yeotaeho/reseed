@@ -301,8 +301,8 @@ jobs:
               echo "⚠️ 마이그레이션 경고 (계속 진행)"
             }
             
-            # 서비스 재시작
-            echo "🔄 FastAPI 서비스 재시작..."
+            # 서비스 재시작 또는 등록
+            echo "🔄 FastAPI 서비스 확인 및 시작..."
             if systemctl is-active --quiet fastapi; then
               echo "✅ 서비스가 실행 중입니다. 재시작 중..."
               sudo systemctl restart fastapi
@@ -311,11 +311,30 @@ jobs:
               sudo systemctl start fastapi
               sudo systemctl enable fastapi
             else
-              echo "❌ FastAPI 서비스가 등록되지 않았습니다."
-              echo "💡 초기 설정이 완료되지 않았을 수 있습니다."
-              echo "💡 다음 명령어로 서비스를 등록하세요:"
-              echo "   sudo systemctl enable fastapi"
-              echo "   sudo systemctl start fastapi"
+              echo "⚠️ FastAPI 서비스가 등록되지 않았습니다. 자동 등록 중..."
+              # systemd 서비스 파일 생성
+              {
+                echo "[Unit]"
+                echo "Description=FastAPI Backend Server"
+                echo "After=network.target"
+                echo ""
+                echo "[Service]"
+                echo "Type=simple"
+                echo "User=${EC2_USER}"
+                echo "WorkingDirectory=${EC2_HOME}/reseed/app"
+                echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
+                echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
+                echo "Restart=always"
+                echo "RestartSec=10"
+                echo ""
+                echo "[Install]"
+                echo "WantedBy=multi-user.target"
+              } | sudo tee /etc/systemd/system/fastapi.service > /dev/null
+              
+              sudo systemctl daemon-reload
+              sudo systemctl enable fastapi
+              sudo systemctl start fastapi
+              echo "✅ systemd 서비스 등록 및 시작 완료"
             fi
             
             # 서비스 상태 확인
@@ -350,7 +369,13 @@ jobs:
             
             echo ""
             echo "=== 포트 8000 리스닝 확인 ==="
-            sudo netstat -tlnp | grep :8000 || sudo ss -tlnp | grep :8000 || echo "포트 8000이 리스닝 중이지 않습니다"
+            if command -v ss &> /dev/null; then
+              sudo ss -tlnp | grep :8000 || echo "포트 8000이 리스닝 중이지 않습니다"
+            elif command -v netstat &> /dev/null; then
+              sudo netstat -tlnp | grep :8000 || echo "포트 8000이 리스닝 중이지 않습니다"
+            else
+              echo "포트 확인 도구가 없습니다 (ss 또는 netstat 설치 필요)"
+            fi
             
             echo ""
             echo "=== 최근 서비스 로그 ==="
