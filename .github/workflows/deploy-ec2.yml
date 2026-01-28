@@ -92,6 +92,10 @@ jobs:
           KEPCO_SERVICE_KEY: ${{ secrets.KEPCO_SERVICE_KEY }}
           FSS_API_BASE_URL: ${{ secrets.FSS_API_BASE_URL }}
           FSS_SERVICE_KEY: ${{ secrets.FSS_SERVICE_KEY }}
+          UPSTASH_REDIS_URL: ${{ secrets.UPSTASH_REDIS_URL }}
+          UPSTASH_REDIS_TOKEN: ${{ secrets.UPSTASH_REDIS_TOKEN }}
+          KMA_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_KMA_BASE_URL }}
+          KMA_SERVICE_KEY: ${{ secrets.NEXT_PUBLIC_KMA_SERVICE_KEY }}
         run: |
           ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << EOF
             set -e
@@ -221,7 +225,7 @@ jobs:
                 echo "User=${EC2_USER}"
                 echo "WorkingDirectory=${EC2_HOME}/reseed/app"
                 echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
-                # 환경 변수 직접 전달 (systemd Environment 변수, .env 파일도 함께 사용)
+                # 환경 변수 직접 전달 (systemd Environment 변수)
                 if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
                   echo "Environment=\"NEON_DATABASE_URL=${NEON_DATABASE_URL}\""
                 fi
@@ -233,6 +237,21 @@ jobs:
                 fi
                 if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
                   echo "Environment=\"FSS_API_BASE_URL=${FSS_API_BASE_URL}\""
+                fi
+                if [ -n "${FSS_SERVICE_KEY}" ] && [ "${FSS_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"FSS_SERVICE_KEY=${FSS_SERVICE_KEY}\""
+                fi
+                if [ -n "${UPSTASH_REDIS_URL}" ] && [ "${UPSTASH_REDIS_URL}" != "" ]; then
+                  echo "Environment=\"UPSTASH_REDIS_URL=${UPSTASH_REDIS_URL}\""
+                fi
+                if [ -n "${UPSTASH_REDIS_TOKEN}" ] && [ "${UPSTASH_REDIS_TOKEN}" != "" ]; then
+                  echo "Environment=\"UPSTASH_REDIS_TOKEN=${UPSTASH_REDIS_TOKEN}\""
+                fi
+                if [ -n "${KMA_API_BASE_URL}" ] && [ "${KMA_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"KMA_API_BASE_URL=${KMA_API_BASE_URL}\""
+                fi
+                if [ -n "${KMA_SERVICE_KEY}" ] && [ "${KMA_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"KMA_SERVICE_KEY=${KMA_SERVICE_KEY}\""
                 fi
                 echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
                 echo "Restart=always"
@@ -346,6 +365,18 @@ jobs:
                 fi
                 if [ -n "${FSS_SERVICE_KEY}" ] && [ "${FSS_SERVICE_KEY}" != "" ]; then
                   echo "Environment=\"FSS_SERVICE_KEY=${FSS_SERVICE_KEY}\""
+                fi
+                if [ -n "${UPSTASH_REDIS_URL}" ] && [ "${UPSTASH_REDIS_URL}" != "" ]; then
+                  echo "Environment=\"UPSTASH_REDIS_URL=${UPSTASH_REDIS_URL}\""
+                fi
+                if [ -n "${UPSTASH_REDIS_TOKEN}" ] && [ "${UPSTASH_REDIS_TOKEN}" != "" ]; then
+                  echo "Environment=\"UPSTASH_REDIS_TOKEN=${UPSTASH_REDIS_TOKEN}\""
+                fi
+                if [ -n "${KMA_API_BASE_URL}" ] && [ "${KMA_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"KMA_API_BASE_URL=${KMA_API_BASE_URL}\""
+                fi
+                if [ -n "${KMA_SERVICE_KEY}" ] && [ "${KMA_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"KMA_SERVICE_KEY=${KMA_SERVICE_KEY}\""
                 fi
                 echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
                 echo "Restart=always"
