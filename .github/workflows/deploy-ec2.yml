@@ -160,6 +160,33 @@ jobs:
               echo "🗄️ 데이터베이스 마이그레이션..."
               alembic upgrade head || echo "⚠️ 마이그레이션 실패 (환경 변수 확인 필요)"
               
+              # systemd 서비스 등록 (초기 설정 시에만)
+              if [ ! -f "/etc/systemd/system/fastapi.service" ]; then
+                echo "⚙️ systemd 서비스 등록 중..."
+                sudo tee /etc/systemd/system/fastapi.service > /dev/null <<SERVICE_EOF
+[Unit]
+Description=FastAPI Backend Server
+After=network.target
+
+[Service]
+Type=simple
+User=${EC2_USER}
+WorkingDirectory=${EC2_HOME}/reseed/app
+Environment="PATH=${EC2_HOME}/reseed/venv/bin"
+ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+SERVICE_EOF
+                
+                sudo systemctl daemon-reload
+                sudo systemctl enable fastapi
+                sudo systemctl start fastapi
+                echo "✅ systemd 서비스 등록 완료"
+              fi
+              
               echo "✅ 초기 설정 완료!"
             else
               echo "✅ 프로젝트 디렉토리 발견"
@@ -167,6 +194,8 @@ jobs:
               
               # Git pull (전체 저장소 pull, 하지만 www.seoeunjin.com은 사용 안 함)
               echo "📥 최신 코드 가져오기..."
+              # 원격 URL이 변경되었을 수 있으므로 업데이트
+              git remote set-url origin ${REPO_URL}
               git fetch origin
               git reset --hard origin/main
               
