@@ -121,8 +121,17 @@ jobs:
               if [ "$NEED_INSTALL" = true ]; then
                 echo "📦 필수 패키지 설치 중..."
                 sudo apt update
-                sudo apt install -y git python3.12 python3.12-venv python3-pip postgresql-client || {
+                sudo apt install -y git python3.12 python3.12-venv python3-pip postgresql-client nginx || {
                   echo "⚠️ 일부 패키지 설치 실패, 계속 진행..."
+                }
+              fi
+              
+              # Nginx 설치 확인 (없으면 설치)
+              if ! command -v nginx &> /dev/null; then
+                echo "📦 Nginx 설치 중..."
+                sudo apt update
+                sudo apt install -y nginx || {
+                  echo "⚠️ Nginx 설치 실패, 계속 진행..."
                 }
               fi
               
@@ -433,6 +442,81 @@ jobs:
               sudo journalctl -u fastapi -n 30 --no-pager || true
             fi
             
+            # Nginx 설정 및 시작
+            echo "🌐 Nginx 설정 중..."
+            if command -v nginx &> /dev/null; then
+              # Nginx 설정 파일 생성
+              sudo tee /etc/nginx/sites-available/fastapi > /dev/null << 'NGINX_EOF'
+              server {
+                  listen 80;
+                  server_name _;
+                  
+                  # 로그 설정
+                  access_log /var/log/nginx/fastapi_access.log;
+                  error_log /var/log/nginx/fastapi_error.log;
+                  
+                  # 클라이언트 최대 요청 크기
+                  client_max_body_size 10M;
+                  
+                  # FastAPI로 프록시
+                  location / {
+                      proxy_pass http://127.0.0.1:8000;
+                      proxy_set_header Host $host;
+                      proxy_set_header X-Real-IP $remote_addr;
+                      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                      proxy_set_header X-Forwarded-Proto $scheme;
+                      
+                      # WebSocket 지원
+                      proxy_http_version 1.1;
+                      proxy_set_header Upgrade $http_upgrade;
+                      proxy_set_header Connection "upgrade";
+                      
+                      # 타임아웃 설정
+                      proxy_connect_timeout 60s;
+                      proxy_send_timeout 60s;
+                      proxy_read_timeout 60s;
+                  }
+                  
+                  # 헬스 체크 엔드포인트
+                  location /health {
+                      proxy_pass http://127.0.0.1:8000/health;
+                      access_log off;
+                  }
+              }
+              NGINX_EOF
+              
+              # 기본 설정 비활성화 (충돌 방지)
+              if [ -f /etc/nginx/sites-enabled/default ]; then
+                sudo rm /etc/nginx/sites-enabled/default
+              fi
+              
+              # FastAPI 설정 활성화
+              if [ ! -f /etc/nginx/sites-enabled/fastapi ]; then
+                sudo ln -s /etc/nginx/sites-available/fastapi /etc/nginx/sites-enabled/
+              fi
+              
+              # Nginx 설정 테스트
+              if sudo nginx -t 2>/dev/null; then
+                echo "✅ Nginx 설정 검증 성공"
+                sudo systemctl restart nginx
+                sudo systemctl enable nginx
+                echo "✅ Nginx 시작 완료"
+              else
+                echo "⚠️ Nginx 설정 검증 실패, 기본 설정 유지"
+                sudo nginx -t || true
+              fi
+              
+              # 방화벽 설정 (UFW 사용 시)
+              if command -v ufw &> /dev/null; then
+                echo "🔥 방화벽 설정 중..."
+                sudo ufw allow 80/tcp 2>/dev/null || true
+                sudo ufw allow 443/tcp 2>/dev/null || true
+                echo "✅ 포트 80, 443 열림"
+              fi
+            else
+              echo "⚠️ Nginx가 설치되지 않았습니다. 포트 8000으로 직접 접근하세요."
+            fi
+            
             echo "🎉 FastAPI 배포 완료!"
           EOF
       
@@ -442,7 +526,7 @@ jobs:
           EC2_USER: ${{ secrets.EC2_USER }}
         run: |
           echo "🏥 헬스 체크 시작..."
-          echo "📍 대상 서버: ${EC2_HOST}:8000"
+          echo "📍 대상 서버: ${EC2_HOST} (포트 80 또는 8000)"
           sleep 15
           
           # 서비스 상태 확인 (SSH로)
@@ -452,14 +536,24 @@ jobs:
             sudo systemctl status fastapi --no-pager -l || echo "서비스 상태 확인 실패"
             
             echo ""
-            echo "=== 포트 8000 리스닝 확인 ==="
+            echo "=== 포트 리스닝 확인 ==="
             if command -v ss &> /dev/null; then
+              echo "포트 80 (Nginx):"
+              sudo ss -tlnp | grep :80 || echo "포트 80이 리스닝 중이지 않습니다"
+              echo "포트 8000 (FastAPI):"
               sudo ss -tlnp | grep :8000 || echo "포트 8000이 리스닝 중이지 않습니다"
             elif command -v netstat &> /dev/null; then
+              echo "포트 80 (Nginx):"
+              sudo netstat -tlnp | grep :80 || echo "포트 80이 리스닝 중이지 않습니다"
+              echo "포트 8000 (FastAPI):"
               sudo netstat -tlnp | grep :8000 || echo "포트 8000이 리스닝 중이지 않습니다"
             else
               echo "포트 확인 도구가 없습니다 (ss 또는 netstat 설치 필요)"
             fi
+            
+            echo ""
+            echo "=== Nginx 상태 ==="
+            sudo systemctl status nginx --no-pager -l | head -10 || echo "Nginx가 설치되지 않았거나 실행 중이 아닙니다"
             
             echo ""
             echo "=== 최근 서비스 로그 ==="
@@ -471,9 +565,12 @@ jobs:
             echo ""
             echo "🔄 헬스 체크 시도 $i/5..."
             
-            # curl로 헬스 체크 시도
-            if curl -f -s -m 10 http://${EC2_HOST}:8000/health > /dev/null 2>&1; then
-              echo "✅ FastAPI 서버가 정상적으로 응답합니다!"
+            # curl로 헬스 체크 시도 (포트 80 먼저, 실패하면 8000)
+            if curl -f -s -m 10 http://${EC2_HOST}/health > /dev/null 2>&1; then
+              echo "✅ FastAPI 서버가 Nginx를 통해 정상적으로 응답합니다! (포트 80)"
+              exit 0
+            elif curl -f -s -m 10 http://${EC2_HOST}:8000/health > /dev/null 2>&1; then
+              echo "✅ FastAPI 서버가 정상적으로 응답합니다! (포트 8000, Nginx 없음)"
               exit 0
             fi
             
