@@ -160,6 +160,13 @@ jobs:
               
               cd reseed
               
+              # 불필요한 파일/폴더 제거 (프로덕션에 필요 없는 것들)
+              echo "🧹 불필요한 파일 제거 중..."
+              rm -rf www.seoeunjin.com docs scripts .github 2>/dev/null || true
+              find . -maxdepth 1 -name "*.md" -type f -delete 2>/dev/null || true
+              find app/ -name "*.md" -type f -delete 2>/dev/null || true
+              echo "✅ 프로덕션에 필요한 파일만 유지: app/, alembic/, alembic.ini"
+              
               # 가상환경 확인 및 생성/재생성
               if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
                 # 불완전한 가상환경이 있으면 삭제
@@ -278,6 +285,13 @@ jobs:
               git remote set-url origin ${REPO_URL}
               git fetch origin
               git reset --hard origin/main
+              
+              # 불필요한 파일/폴더 제거 (프로덕션에 필요 없는 것들)
+              echo "🧹 불필요한 파일 제거 중..."
+              rm -rf www.seoeunjin.com docs scripts .github 2>/dev/null || true
+              find . -maxdepth 1 -name "*.md" -type f -delete 2>/dev/null || true
+              find app/ -name "*.md" -type f -delete 2>/dev/null || true
+              echo "✅ 프로덕션에 필요한 파일만 유지: app/, alembic/, alembic.ini"
               
               # 가상환경 확인 및 생성/재생성
               if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
