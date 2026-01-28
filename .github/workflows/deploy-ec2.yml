@@ -454,7 +454,7 @@ jobs:
             # Nginx 설정 및 시작
             echo "🌐 Nginx 설정 중..."
             if command -v nginx &> /dev/null; then
-              # Nginx 설정 파일 생성 (heredoc 없이 각 라인을 개별적으로 echo)
+              # Nginx 설정 파일 생성 ($ 문자를 명시적으로 이스케이프)
               {
                 printf 'server {\n'
                 printf '    listen 80;\n'
@@ -470,14 +470,14 @@ jobs:
                 printf '    # FastAPI로 프록시\n'
                 printf '    location / {\n'
                 printf '        proxy_pass http://127.0.0.1:8000;\n'
-                printf '        proxy_set_header Host $host;\n'
-                printf '        proxy_set_header X-Real-IP $remote_addr;\n'
-                printf '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n'
-                printf '        proxy_set_header X-Forwarded-Proto $scheme;\n'
+                printf '        proxy_set_header Host \$host;\n'
+                printf '        proxy_set_header X-Real-IP \$remote_addr;\n'
+                printf '        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n'
+                printf '        proxy_set_header X-Forwarded-Proto \$scheme;\n'
                 printf '\n'
                 printf '        # WebSocket 지원\n'
                 printf '        proxy_http_version 1.1;\n'
-                printf '        proxy_set_header Upgrade $http_upgrade;\n'
+                printf '        proxy_set_header Upgrade \$http_upgrade;\n'
                 printf '        proxy_set_header Connection "upgrade";\n'
                 printf '\n'
                 printf '        # 타임아웃 설정\n'
