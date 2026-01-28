@@ -14,6 +14,7 @@ import sys
 import asyncio
 from datetime import datetime, timedelta
 import importlib.util
+import types
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,11 @@ def _load_module_from_path(module_name: str, file_path: Path):
     if spec and spec.loader:
         module = importlib.util.module_from_spec(spec)
         module.__file__ = str(file_path)
+        
+        # 패키지 경로인 경우 __package__ 설정
+        if '.' in module_name:
+            module.__package__ = '.'.join(module_name.split('.')[:-1])
+        
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
         return module
@@ -220,6 +226,16 @@ class H2OptimizationAgent:
         """Biochar 도메인 데이터 조회"""
         _ensure_domain_path(_BIOCHAR_DOMAIN)
         
+        # 필요한 모델 모듈들을 먼저 로드
+        _load_module_from_path(
+            "biochar_carbon_market_indicator",
+            Path(_BIOCHAR_DOMAIN) / "models" / "carbon_market_indicator.py"
+        )
+        _load_module_from_path(
+            "biochar_environmental_config",
+            Path(_BIOCHAR_DOMAIN) / "models" / "environmental_config.py"
+        )
+        
         carbon_repo_module = _load_module_from_path(
             "biochar_carbon_repository",
             Path(_BIOCHAR_DOMAIN) / "repository" / "carbon_repository.py"
@@ -389,6 +405,49 @@ class H2OptimizationAgent:
         """배터리 상태 업데이트"""
         try:
             _ensure_domain_path(_RE100_DOMAIN)
+            
+            # 패키지 등록 (models, repository)
+            import types
+            models_path = Path(_RE100_DOMAIN) / "models"
+            repository_path = Path(_RE100_DOMAIN) / "repository"
+            
+            # models 패키지 등록
+            if "models" not in sys.modules:
+                models_package = types.ModuleType("models")
+                models_package.__path__ = [str(models_path)]
+                sys.modules["models"] = models_package
+            else:
+                existing_models = sys.modules["models"]
+                if hasattr(existing_models, "__path__"):
+                    if str(models_path) not in existing_models.__path__:
+                        existing_models.__path__.insert(0, str(models_path))
+            
+            # repository 패키지 등록
+            if "repository" not in sys.modules:
+                repository_package = types.ModuleType("repository")
+                repository_package.__path__ = [str(repository_path)]
+                sys.modules["repository"] = repository_package
+            else:
+                existing_repository = sys.modules["repository"]
+                if hasattr(existing_repository, "__path__"):
+                    if str(repository_path) not in existing_repository.__path__:
+                        existing_repository.__path__.insert(0, str(repository_path))
+            
+            # 필요한 모델 모듈들을 먼저 로드 (패키지 경로로)
+            _load_module_from_path(
+                "models.battery_status",
+                Path(_RE100_DOMAIN) / "models" / "battery_status.py"
+            )
+            _load_module_from_path(
+                "models.battery_system_config",
+                Path(_RE100_DOMAIN) / "models" / "battery_system_config.py"
+            )
+            
+            # 필요한 repository 모듈을 먼저 로드 (패키지 경로로)
+            _load_module_from_path(
+                "repository.battery_repository",
+                Path(_RE100_DOMAIN) / "repository" / "battery_repository.py"
+            )
             
             battery_service_module = _load_module_from_path(
                 "re100_battery_status_service",

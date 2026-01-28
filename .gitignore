@@ -67,3 +67,9 @@ htmlcov/
 coverage.xml
 *.cover
 
+# SSH Keys (보안)
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+

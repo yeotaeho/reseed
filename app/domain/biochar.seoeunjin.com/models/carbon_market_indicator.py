@@ -26,6 +26,7 @@ except ImportError:
 class EnvironmentalIndicator(Base):
     """환경 지표 - 시계열 데이터 (매일 변하는 시장 가격)"""
     __tablename__ = "environmental_indicators"
+    __table_args__ = {'extend_existing': True}
     
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     timestamp = Column(DateTime, nullable=False, index=True)

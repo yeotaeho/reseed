@@ -27,6 +27,7 @@ except ImportError:
 class BiocharSystemConfig(Base):
     """바이오차 생산 시스템 설정"""
     __tablename__ = "biochar_system_configs"
+    __table_args__ = {'extend_existing': True}
     
     # 기본 필드
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)

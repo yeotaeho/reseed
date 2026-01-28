@@ -27,6 +27,7 @@ except ImportError:
 class EnvironmentalConfig(Base):
     """환경 지표 설정 (거의 변하지 않는 상수값)"""
     __tablename__ = "environmental_configs"
+    __table_args__ = {'extend_existing': True}
     
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     config_name = Column(String(50), nullable=False, unique=True)  # 예: "default_korea"
