@@ -233,14 +233,27 @@ jobs:
                   echo "Description=FastAPI Backend Server"
                   echo "After=network.target"
                   echo ""
-                  echo "[Service]"
-                  echo "Type=simple"
-                  echo "User=${EC2_USER}"
-                  echo "WorkingDirectory=${EC2_HOME}/reseed/app"
-                  echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
-                  echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
-                  echo "Restart=always"
-                  echo "RestartSec=10"
+                echo "[Service]"
+                echo "Type=simple"
+                echo "User=${EC2_USER}"
+                echo "WorkingDirectory=${EC2_HOME}/reseed/app"
+                echo "Environment=\"PATH=${EC2_HOME}/reseed/venv/bin\""
+                # 환경 변수 직접 전달 (systemd Environment 변수, .env 파일도 함께 사용)
+                if [ -n "${NEON_DATABASE_URL}" ] && [ "${NEON_DATABASE_URL}" != "" ]; then
+                  echo "Environment=\"NEON_DATABASE_URL=${NEON_DATABASE_URL}\""
+                fi
+                if [ -n "${KEPCO_API_BASE_URL}" ] && [ "${KEPCO_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"KEPCO_API_BASE_URL=${KEPCO_API_BASE_URL}\""
+                fi
+                if [ -n "${KEPCO_SERVICE_KEY}" ] && [ "${KEPCO_SERVICE_KEY}" != "" ]; then
+                  echo "Environment=\"KEPCO_SERVICE_KEY=${KEPCO_SERVICE_KEY}\""
+                fi
+                if [ -n "${FSS_API_BASE_URL}" ] && [ "${FSS_API_BASE_URL}" != "" ]; then
+                  echo "Environment=\"FSS_API_BASE_URL=${FSS_API_BASE_URL}\""
+                fi
+                echo "ExecStart=${EC2_HOME}/reseed/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"
+                echo "Restart=always"
+                echo "RestartSec=10"
                   echo ""
                   echo "[Install]"
                   echo "WantedBy=multi-user.target"
