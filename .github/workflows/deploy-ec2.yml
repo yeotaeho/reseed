@@ -98,10 +98,23 @@ jobs:
               echo "📥 프로젝트 디렉토리가 없습니다. 초기 설정을 시작합니다..."
               
               # 필수 패키지 설치 확인
+              NEED_INSTALL=false
               if ! command -v git &> /dev/null; then
-                echo "📦 Git 설치 중..."
+                NEED_INSTALL=true
+              fi
+              if ! dpkg -l | grep -q python3.12-venv; then
+                NEED_INSTALL=true
+              fi
+              if ! command -v python3.12 &> /dev/null; then
+                NEED_INSTALL=true
+              fi
+              
+              if [ "$NEED_INSTALL" = true ]; then
+                echo "📦 필수 패키지 설치 중..."
                 sudo apt update
-                sudo apt install -y git python3.12 python3.12-venv python3-pip postgresql-client
+                sudo apt install -y git python3.12 python3.12-venv python3-pip postgresql-client || {
+                  echo "⚠️ 일부 패키지 설치 실패, 계속 진행..."
+                }
               fi
               
               # 프로젝트 클론
