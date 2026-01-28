@@ -151,42 +151,46 @@ jobs:
               
               cd reseed
               
-              # 가상환경 생성
-              echo "🐍 가상환경 생성..."
-              # python3.12-venv 패키지 확인 및 설치
-              if ! dpkg -l | grep -q python3.12-venv; then
-                echo "📦 python3.12-venv 패키지 설치 중..."
-                sudo apt update
-                sudo apt install -y python3.12-venv || {
-                  echo "⚠️ python3.12-venv 설치 실패, python3로 시도..."
-                }
-              fi
-              
-              # 가상환경 생성 시도
-              if ! python3.12 -m venv venv 2>/dev/null; then
-                echo "⚠️ python3.12로 가상환경 생성 실패, python3로 시도..."
-                if ! python3 -m venv venv 2>/dev/null; then
-                  echo "❌ 가상환경 생성 실패!"
-                  echo "💡 다음 명령어를 수동으로 실행하세요:"
-                  echo "   sudo apt install -y python3.12-venv"
-                  echo "   python3.12 -m venv venv"
+              # 가상환경 확인 및 생성/재생성
+              if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
+                # 불완전한 가상환경이 있으면 삭제
+                if [ -d "venv" ] && [ ! -f "venv/bin/activate" ]; then
+                  echo "⚠️ 불완전한 가상환경 발견, 삭제 후 재생성..."
+                  rm -rf venv
+                fi
+                
+                echo "🐍 가상환경 생성..."
+                # python3.12-venv 패키지 확인 및 설치
+                if ! dpkg -l | grep -q python3.12-venv; then
+                  echo "📦 python3.12-venv 패키지 설치 중..."
+                  sudo apt update
+                  sudo apt install -y python3.12-venv || {
+                    echo "⚠️ python3.12-venv 설치 실패, python3로 시도..."
+                  }
+                fi
+                
+                # 가상환경 생성 시도
+                if ! python3.12 -m venv venv 2>/dev/null; then
+                  echo "⚠️ python3.12로 가상환경 생성 실패, python3로 시도..."
+                  if ! python3 -m venv venv 2>/dev/null; then
+                    echo "❌ 가상환경 생성 실패!"
+                    echo "💡 다음 명령어를 수동으로 실행하세요:"
+                    echo "   sudo apt install -y python3.12-venv"
+                    echo "   python3.12 -m venv venv"
+                    exit 1
+                  fi
+                fi
+                
+                # 가상환경이 실제로 생성되었는지 확인
+                if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
+                  echo "❌ 가상환경 생성 실패! venv 디렉토리를 확인할 수 없습니다."
                   exit 1
                 fi
+                echo "✅ 가상환경 생성 완료"
               fi
-              
-              # 가상환경이 실제로 생성되었는지 확인
-              if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
-                echo "❌ 가상환경 생성 실패! venv 디렉토리를 확인할 수 없습니다."
-                exit 1
-              fi
-              echo "✅ 가상환경 생성 완료"
               
               # 가상환경 활성화
               echo "🐍 가상환경 활성화..."
-              if [ ! -f "venv/bin/activate" ]; then
-                echo "❌ 가상환경 활성화 스크립트를 찾을 수 없습니다."
-                exit 1
-              fi
               source venv/bin/activate
               
               # 의존성 설치
@@ -243,8 +247,14 @@ jobs:
               git fetch origin
               git reset --hard origin/main
               
-              # 가상환경 확인 및 생성
-              if [ ! -d "venv" ]; then
+              # 가상환경 확인 및 생성/재생성
+              if [ ! -d "venv" ] || [ ! -f "venv/bin/activate" ]; then
+                # 불완전한 가상환경이 있으면 삭제
+                if [ -d "venv" ] && [ ! -f "venv/bin/activate" ]; then
+                  echo "⚠️ 불완전한 가상환경 발견, 삭제 후 재생성..."
+                  rm -rf venv
+                fi
+                
                 echo "🐍 가상환경 생성..."
                 # python3.12-venv 패키지 확인 및 설치
                 if ! dpkg -l | grep -q python3.12-venv; then
@@ -277,10 +287,6 @@ jobs:
               
               # 가상환경 활성화
               echo "🐍 가상환경 활성화..."
-              if [ ! -f "venv/bin/activate" ]; then
-                echo "❌ 가상환경 활성화 스크립트를 찾을 수 없습니다."
-                exit 1
-              fi
               source venv/bin/activate
               
               # 의존성 업데이트 (app/requirements.txt만)
