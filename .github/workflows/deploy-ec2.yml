@@ -41,13 +41,14 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_HOME: /home/${{ secrets.EC2_USER }}
         run: |
-          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << 'EOF' || true
-            if [ -d "$HOME/reseed" ]; then
-              cd $HOME/reseed
-              CURRENT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "unknown")
-              echo "현재 배포 버전: $CURRENT_COMMIT"
-              mkdir -p $HOME/reseed_backups
+          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << EOF || true
+            if [ -d "${EC2_HOME}/reseed" ]; then
+              cd ${EC2_HOME}/reseed
+              CURRENT_COMMIT=\$(git rev-parse HEAD 2>/dev/null || echo "unknown")
+              echo "현재 배포 버전: \$CURRENT_COMMIT"
+              mkdir -p ${EC2_HOME}/reseed_backups
             fi
           EOF
       
@@ -56,6 +57,7 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
           REPO_URL: ${{ steps.repo_url.outputs.url }}
+          EC2_HOME: /home/${{ secrets.EC2_USER }}
         run: |
           ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << EOF
             set -e
@@ -63,7 +65,7 @@ jobs:
             echo "🚀 FastAPI 백엔드 배포 시작..."
             
             # 프로젝트 디렉토리 확인 및 초기 설정
-            if [ ! -d "$HOME/reseed" ]; then
+            if [ ! -d "${EC2_HOME}/reseed" ]; then
               echo "📥 프로젝트 디렉토리가 없습니다. 초기 설정을 시작합니다..."
               
               # 필수 패키지 설치 확인
@@ -75,7 +77,7 @@ jobs:
               
               # 프로젝트 클론
               echo "📥 저장소 클론 중..."
-              cd $HOME
+              cd ${EC2_HOME}
               git clone ${REPO_URL} reseed
               cd reseed
               
@@ -104,7 +106,7 @@ jobs:
               echo "✅ 초기 설정 완료!"
             else
               echo "✅ 프로젝트 디렉토리 발견"
-              cd $HOME/reseed
+              cd ${EC2_HOME}/reseed
               
               # Git pull (전체 저장소 pull, 하지만 www.seoeunjin.com은 사용 안 함)
               echo "📥 최신 코드 가져오기..."
