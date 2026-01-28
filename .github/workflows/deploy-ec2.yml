@@ -32,10 +32,39 @@ jobs:
       
       - name: Get repository URL
         id: repo_url
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_PAT }}
         run: |
-          REPO_URL=$(git remote get-url origin)
+          # 저장소 URL 가져오기 및 형식 변환
+          ORIGIN_URL=$(git remote get-url origin)
+          
+          if [[ "$ORIGIN_URL" == https://github.com/* ]]; then
+            # Personal Access Token이 있으면 HTTPS URL에 토큰 포함
+            if [ -n "$GITHUB_PAT" ] && [ "$GITHUB_PAT" != "" ]; then
+              # https://github.com/owner/repo.git -> https://token@github.com/owner/repo.git
+              REPO_URL=$(echo "$ORIGIN_URL" | sed "s|https://|https://${GITHUB_PAT}@|")
+              echo "✅ Using HTTPS URL with Personal Access Token"
+            else
+              # Public 저장소인 경우 HTTPS URL 그대로 사용
+              REPO_URL="$ORIGIN_URL"
+              echo "✅ Using HTTPS URL (public repository or no token)"
+            fi
+          elif [[ "$ORIGIN_URL" == git@github.com:* ]]; then
+            # 이미 SSH URL
+            REPO_URL="$ORIGIN_URL"
+            echo "✅ Using SSH URL"
+          else
+            # GITHUB_REPOSITORY 환경 변수 사용 (fallback)
+            if [ -n "$GITHUB_PAT" ] && [ "$GITHUB_PAT" != "" ]; then
+              REPO_URL="https://${GITHUB_PAT}@github.com/${GITHUB_REPOSITORY}.git"
+            else
+              REPO_URL="git@github.com:${GITHUB_REPOSITORY}.git"
+            fi
+          fi
           echo "url=$REPO_URL" >> $GITHUB_OUTPUT
-          echo "Repository URL: $REPO_URL"
+          # 로그에 토큰이 표시되지 않도록 처리
+          SAFE_URL=$(echo "$REPO_URL" | sed "s|https://[^@]*@|https://***@|")
+          echo "Repository URL: $SAFE_URL"
       
       - name: Backup current deployment
         env:
@@ -78,7 +107,35 @@ jobs:
               # 프로젝트 클론
               echo "📥 저장소 클론 중..."
               cd ${EC2_HOME}
-              git clone ${REPO_URL} reseed
+              
+              # SSH URL인 경우 GitHub 호스트 키 추가
+              if [[ "${REPO_URL}" == git@* ]]; then
+                echo "🔑 SSH URL 사용 중. GitHub 호스트 키 추가 중..."
+                mkdir -p ~/.ssh
+                ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null || true
+                echo "⚠️ Private 저장소인 경우 EC2에 GitHub SSH Deploy Key가 설정되어 있어야 합니다."
+              fi
+              
+              # 클론 시도
+              if ! git clone ${REPO_URL} reseed 2>&1; then
+                echo ""
+                echo "❌ 저장소 클론 실패!"
+                echo ""
+                echo "💡 해결 방법:"
+                if [[ "${REPO_URL}" == git@* ]]; then
+                  echo "   Private 저장소 + SSH URL인 경우:"
+                  echo "   1. GitHub 저장소 → Settings → Deploy keys"
+                  echo "   2. EC2의 공개 SSH 키를 Deploy key로 추가"
+                  echo "   3. 또는 GitHub Personal Access Token을 사용 (GitHub Secrets에 GITHUB_PAT 추가)"
+                else
+                  echo "   Private 저장소 + HTTPS URL인 경우:"
+                  echo "   1. GitHub → Settings → Developer settings → Personal access tokens"
+                  echo "   2. 'repo' 권한이 있는 토큰 생성"
+                  echo "   3. GitHub Secrets에 GITHUB_PAT로 추가"
+                fi
+                exit 1
+              fi
+              
               cd reseed
               
               # 가상환경 생성
