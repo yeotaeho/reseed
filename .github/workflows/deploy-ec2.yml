@@ -458,7 +458,7 @@ jobs:
               {
                 printf 'server {\n'
                 printf '    listen 80;\n'
-                printf '    server_name _;\n'
+                printf '    server_name api.seoeunjin.com;\n'
                 printf '\n'
                 printf '    # 로그 설정\n'
                 printf '    access_log /var/log/nginx/fastapi_access.log;\n'
